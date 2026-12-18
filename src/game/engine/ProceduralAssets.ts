@@ -276,7 +276,13 @@ export interface CharacterModelInstance {
     landingFactor: number
   ) => void;
   setShieldActive: (active: boolean) => void;
+  setCombatGearVisible: (visible: boolean) => void;
+  setBlocking: (blocking: boolean) => void;
+  triggerAttackAnim: (comboStep: number, isSpecial: boolean) => void;
+  triggerHitFlash: () => void;
   triggerCoinCollect: () => void;
+  setDead: (dead: boolean) => void;
+  animateDeath: (progress: number) => void;
 }
 
 let cachedRunnerEmblemTex: THREE.Texture | null = null;
@@ -1070,11 +1076,157 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
   shieldMesh.visible = false;
   group.add(shieldMesh);
 
-  // Coin-Collection Chakra Pulse Timer
+  // 7. Battle World 3D Katana / Explorer Sword + Slash Crescent & Whirlwind VFX (Hidden in Runner Mode)
+  const battleWeaponGroup = new THREE.Group();
+  battleWeaponGroup.position.set(0.02, -0.3, 0.08);
+  battleWeaponGroup.visible = false;
+  rightElbow.add(battleWeaponGroup);
+
+  const hiltMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.3 });
+  const guardMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.25,
+    metalness: 0.9,
+    emissive: 0x92400e,
+    emissiveIntensity: 0.25,
+  });
+  const bladeMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.32,
+    roughness: 0.14,
+    metalness: 0.95,
+    clearcoat: 0.85,
+  });
+
+  const swordHilt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 8), hiltMat);
+  swordHilt.rotation.x = Math.PI / 2;
+  swordHilt.position.set(0, 0, -0.02);
+  battleWeaponGroup.add(swordHilt);
+
+  const swordGuard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.05), guardMat);
+  swordGuard.position.set(0, 0, 0.1);
+  battleWeaponGroup.add(swordGuard);
+
+  const swordBlade = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.08, 0.92), bladeMat);
+  swordBlade.position.set(0, 0.01, 0.56);
+  battleWeaponGroup.add(swordBlade);
+
+  const slashArcGeo = new THREE.TorusGeometry(1.15, 0.085, 8, 22, Math.PI * 0.85);
+  const slashArcMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const slashArcMesh = new THREE.Mesh(slashArcGeo, slashArcMat);
+  slashArcMesh.position.set(0, 1.05, 0.35);
+  slashArcMesh.visible = false;
+  group.add(slashArcMesh);
+
+  const whirlRingGeo = new THREE.RingGeometry(0.95, 1.55, 28);
+  whirlRingGeo.rotateX(-Math.PI / 2);
+  const whirlRingMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const whirlRingMesh = new THREE.Mesh(whirlRingGeo, whirlRingMat);
+  whirlRingMesh.position.set(0, 0.18, 0);
+  whirlRingMesh.visible = false;
+  group.add(whirlRingMesh);
+
+  // Coin-Collection Chakra Pulse & Combat Animation State
   let coinCollectFlash = 0;
+  let lastLocoTime = 0;
+  let attackTimer = 0;
+  let attackDuration = 0.32;
+  let attackComboStep = 1;
+  let attackIsSpecial = false;
+  let isBlockingPose = false;
+  let hitFlashTimer = 0;
 
   const triggerCoinCollect = () => {
     coinCollectFlash = 1.0;
+  };
+
+  const setCombatGearVisible = (visible: boolean) => {
+    battleWeaponGroup.visible = visible;
+    if (!visible) {
+      slashArcMesh.visible = false;
+      whirlRingMesh.visible = false;
+      isBlockingPose = false;
+      attackTimer = 0;
+    }
+  };
+
+  const setBlocking = (blocking: boolean) => {
+    isBlockingPose = blocking;
+  };
+
+  const triggerAttackAnim = (comboStep: number, isSpecial: boolean) => {
+    attackComboStep = comboStep;
+    attackIsSpecial = isSpecial;
+    attackDuration = isSpecial ? 0.44 : 0.3;
+    attackTimer = attackDuration;
+  };
+
+  const triggerHitFlash = () => {
+    hitFlashTimer = 0.22;
+  };
+
+  const setDead = (dead: boolean) => {
+    if (!dead) {
+      group.rotation.x = 0;
+      group.rotation.z = 0;
+      torso.position.y = 0.96;
+      torso.rotation.set(0, 0, 0);
+      head.rotation.set(0, 0, 0);
+      leftLeg.rotation.set(0, 0, 0);
+      rightLeg.rotation.set(0, 0, 0);
+      leftKnee.rotation.set(0, 0, 0);
+      rightKnee.rotation.set(0, 0, 0);
+      leftArm.rotation.set(0, 0, 0);
+      rightArm.rotation.set(0, 0, 0);
+      leftElbow.rotation.set(0, 0, 0);
+      rightElbow.rotation.set(0, 0, 0);
+      shadowMesh.scale.set(1, 1, 1);
+      shadowMesh.position.y = 0.025;
+      return;
+    }
+    slashArcMesh.visible = false;
+    whirlRingMesh.visible = false;
+    shieldMesh.visible = false;
+    isBlockingPose = false;
+    attackTimer = 0;
+  };
+
+  const animateDeath = (progress: number) => {
+    const p = Math.max(0, Math.min(1, progress));
+    const easeOut = 1 - Math.pow(1 - p, 2.5);
+    slashArcMesh.visible = false;
+    whirlRingMesh.visible = false;
+    shieldMesh.visible = false;
+
+    // Dramatic backwards collapse onto the ground
+    group.rotation.x = -Math.PI * 0.47 * easeOut;
+    group.rotation.z = 0.16 * easeOut;
+    torso.position.y = 0.96 - 0.18 * easeOut;
+    torso.rotation.x = -0.25 * easeOut;
+    head.rotation.x = 0.32 * easeOut;
+    leftLeg.rotation.x = 0.15 * easeOut;
+    rightLeg.rotation.x = -0.1 * easeOut;
+    leftKnee.rotation.x = 0.42 * easeOut;
+    rightKnee.rotation.x = 0.28 * easeOut;
+    leftArm.rotation.x = -0.45 * easeOut;
+    leftArm.rotation.z = 0.65 * easeOut;
+    rightArm.rotation.x = -0.35 * easeOut;
+    rightArm.rotation.z = -0.75 * easeOut;
+    shadowMesh.scale.set(1 + 0.45 * easeOut, 1 + 0.45 * easeOut, 1);
+    shadowMesh.position.y = 0.025;
   };
 
   const animateRun = (time: number, speedRatio: number, isJumping: boolean, isSliding: boolean) => {
@@ -1317,6 +1469,91 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     shadowMesh.scale.set(1.0 + landSquash * 0.15, 1.0 + landSquash * 0.15, 1.0);
   };
 
+  const animateCombatLayer = (time: number) => {
+    const dt = lastLocoTime > 0 ? Math.max(0, Math.min(0.05, time - lastLocoTime)) : 0.016;
+    lastLocoTime = time;
+
+    if (hitFlashTimer > 0) {
+      hitFlashTimer = Math.max(0, hitFlashTimer - dt);
+      torso.rotation.x -= (hitFlashTimer / 0.22) * 0.28;
+    }
+
+    if (attackTimer > 0) {
+      attackTimer = Math.max(0, attackTimer - dt);
+      const progress = 1.0 - attackTimer / attackDuration;
+      const swing = Math.sin(progress * Math.PI);
+
+      if (attackIsSpecial) {
+        torso.rotation.y = progress * Math.PI * 2;
+        torso.rotation.x += 0.26 * swing;
+        rightArm.rotation.x = -1.35;
+        rightArm.rotation.z = -1.15;
+        rightElbow.rotation.x = -0.22;
+        leftArm.rotation.x = -0.75;
+        leftArm.rotation.z = 0.85;
+
+        slashArcMesh.visible = true;
+        slashArcMesh.rotation.set(Math.PI / 2, progress * Math.PI * 2.2, 0);
+        slashArcMesh.scale.setScalar(1.35 + progress * 0.55);
+        slashArcMat.color.setHex(0xf59e0b);
+        slashArcMat.opacity = (1 - progress) * 0.88;
+
+        whirlRingMesh.visible = true;
+        whirlRingMesh.scale.setScalar(0.8 + progress * 2.6);
+        whirlRingMat.opacity = (1 - progress) * 0.8;
+      } else {
+        const dir = attackComboStep % 2 === 1 ? 1 : -1;
+        torso.rotation.y = dir * (0.55 - progress * 1.15);
+        torso.rotation.x += 0.24 * swing;
+        rightArm.rotation.x = -1.75 + progress * 2.05;
+        rightArm.rotation.z = dir * (-0.85 + progress * 1.45);
+        rightElbow.rotation.x = -0.35 - swing * 0.35;
+        leftArm.rotation.x = 0.35;
+        leftArm.rotation.z = 0.32;
+
+        slashArcMesh.visible = true;
+        slashArcMesh.rotation.set(0.35 * dir, 0, dir * (-0.4 + progress * 1.55));
+        slashArcMesh.scale.setScalar(0.95 + swing * 0.3);
+        slashArcMat.color.setHex(attackComboStep === 3 ? 0xf59e0b : 0x38bdf8);
+        slashArcMat.opacity = swing * 0.85;
+        whirlRingMesh.visible = false;
+      }
+      return;
+    }
+
+    slashArcMesh.visible = false;
+    whirlRingMesh.visible = false;
+
+    if (isBlockingPose) {
+      torso.rotation.y = 0.38;
+      torso.rotation.x = 0.14;
+      leftArm.rotation.x = -1.15;
+      leftArm.rotation.z = -0.45;
+      leftElbow.rotation.x = -1.15;
+      rightArm.rotation.x = -1.05;
+      rightArm.rotation.z = 0.42;
+      rightElbow.rotation.x = -0.95;
+      shieldMesh.visible = true;
+      (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity = 0.32 + Math.sin(time * 8) * 0.06;
+    } else if (battleWeaponGroup.visible && shieldMesh.visible && (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity < 0.4) {
+      shieldMesh.visible = false;
+      (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity = 0;
+    }
+  };
+
+  const animateLocomotionWithCombat = (
+    time: number,
+    mode: 'IDLE' | 'WALK' | 'RUN',
+    speedRatio: number,
+    isJumping: boolean,
+    landingFactor: number
+  ) => {
+    animateLocomotion(time, mode, speedRatio, isJumping, landingFactor);
+    if (battleWeaponGroup.visible) {
+      animateCombatLayer(time);
+    }
+  };
+
   const setShieldActive = (active: boolean) => {
     shieldMesh.visible = active;
     (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity = active ? 0.45 : 0;
@@ -1333,9 +1570,15 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     shieldMesh,
     shadowMesh,
     animateRun,
-    animateLocomotion,
+    animateLocomotion: animateLocomotionWithCombat,
     setShieldActive,
+    setCombatGearVisible,
+    setBlocking,
+    triggerAttackAnim,
+    triggerHitFlash,
     triggerCoinCollect,
+    setDead,
+    animateDeath,
   };
 }
 

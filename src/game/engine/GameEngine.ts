@@ -44,6 +44,7 @@ import {
 } from './RealisticTextures';
 import { SkyAndWaterSystem } from './SkyAndWaterSystem';
 import { buildOpenWorld, OpenWorldInstance, SurfaceType } from './OpenWorldBuilder';
+import { BattleWorldManager } from './BattleWorldManager';
 
 export interface GameEngineCallbacks {
   onStatsUpdate: (stats: { distance: number; score: number; coins: number; speed: number }) => void;
@@ -81,6 +82,7 @@ export class GameEngine {
   private runnerWorldGroup = new THREE.Group();
   private exploreWorldGroup = new THREE.Group();
   private openWorld!: OpenWorldInstance;
+  private battleWorld!: BattleWorldManager;
   private readonly anchorVec = new THREE.Vector3();
 
   // Game Loop
@@ -185,6 +187,9 @@ export class GameEngine {
   private lastTimeLabel = '';
   private lastWeatherLabel = '';
   private exploreFootstepTimer = 0;
+  private isBattleDying = false;
+  private battleDeathTimer = 0;
+  private battleDeathKiller: string | null = null;
 
   // Audio & Settings
   private swipeSensitivity: number = 1.0;
@@ -386,6 +391,9 @@ export class GameEngine {
   private initOpenWorld() {
     this.openWorld = buildOpenWorld(this.isSoftwareGl);
     this.exploreWorldGroup.add(this.openWorld.group);
+    this.battleWorld = new BattleWorldManager(this.openWorld);
+    this.battleWorld.group.visible = false;
+    this.exploreWorldGroup.add(this.battleWorld.group);
   }
 
   private clearSegmentDynamicItems(seg: TrackSegmentInstance) {
@@ -867,7 +875,13 @@ export class GameEngine {
     this.clearCountdownTimer();
     this.runnerWorldGroup.visible = false;
     this.exploreWorldGroup.visible = true;
+    this.battleWorld.group.visible = true;
+    this.battleWorld.resetForSession();
 
+    this.isBattleDying = false;
+    this.battleDeathTimer = 0;
+    this.battleDeathKiller = null;
+    this.exploreCoinsCollected = 0;
     this.resetExploreInput();
     this.playerX = this.openWorld.spawnPoint.x;
     this.playerY = this.openWorld.spawnPoint.y;
@@ -881,13 +895,15 @@ export class GameEngine {
     this.exploreCamYaw = 0;
     this.exploreCamPitch = 0.24;
     this.exploreSurfaceType = 'ROAD';
-    this.exploreFeedback = 'Welcome to Sunstone Island! Cross bridges, explore the beach & climb the ancient temple.';
+    this.exploreFeedback = 'Battle World Active! Strike with Click / [F], Power Slash [K], Shield Block [B / Right-Click]!';
     this.exploreFeedbackTimer = 5.0;
 
     if (this.playerInstance) {
+      this.playerInstance.setDead(false);
       this.playerInstance.group.position.set(this.playerX, this.playerY, this.playerZ);
       this.playerInstance.group.rotation.set(0, this.exploreCharYaw, 0);
       this.playerInstance.setShieldActive(false);
+      this.playerInstance.setCombatGearVisible(true);
     }
 
     this.clock.getDelta();
@@ -911,6 +927,7 @@ export class GameEngine {
     this.exploreInput.sprint = false;
     this.exploreInput.camLeft = false;
     this.exploreInput.camRight = false;
+    this.setExploreBlocking(false);
   }
 
   public toggleExploreSprint() {
@@ -919,12 +936,57 @@ export class GameEngine {
   }
 
   public exploreJump() {
-    if (this.gameState !== 'EXPLORING') return;
+    if (this.gameState !== 'EXPLORING' || this.isBattleDying) return;
     if (this.exploreIsGrounded) {
       this.exploreIsGrounded = false;
       this.exploreVelY = 8.4;
       SoundEffects.playJump();
     }
+  }
+
+  public triggerExploreAttack(isSpecial: boolean = false) {
+    if (this.gameState !== 'EXPLORING' || this.isBattleDying || !this.playerInstance) return;
+    const res = this.battleWorld.performPlayerAttack(
+      this.playerX,
+      this.playerY,
+      this.playerZ,
+      this.exploreCharYaw,
+      isSpecial
+    );
+    if (!res.triggered) {
+      this.syncExploreState();
+      return;
+    }
+
+    this.exploreCharYaw = res.targetYaw;
+    if (res.lungeDist > 0) {
+      this.exploreVelX += Math.sin(res.targetYaw) * res.lungeDist * 7.5;
+      this.exploreVelZ += Math.cos(res.targetYaw) * res.lungeDist * 7.5;
+    }
+    this.playerInstance.setBlocking(false);
+    this.playerInstance.triggerAttackAnim(res.comboStep, isSpecial);
+
+    if (res.coinsEarned > 0) {
+      this.exploreCoinsCollected += res.coinsEarned;
+      this.playerInstance.triggerCoinCollect();
+      this.callbacks.onExploreCoinReward?.(res.coinsEarned);
+    }
+    if (res.feedbackText) {
+      this.exploreFeedback = res.feedbackText;
+      this.exploreFeedbackTimer = 3.5;
+    }
+    this.syncExploreState();
+  }
+
+  public setExploreBlocking(blocking: boolean) {
+    if (this.gameState !== 'EXPLORING' || this.isBattleDying) {
+      this.battleWorld?.setBlocking(false);
+      this.playerInstance?.setBlocking(false);
+      return;
+    }
+    this.battleWorld.setBlocking(blocking);
+    this.playerInstance?.setBlocking(this.battleWorld.getStats().isBlocking);
+    this.syncExploreState();
   }
 
   public orbitExploreCamera(deltaX: number, deltaY: number) {
@@ -934,12 +996,13 @@ export class GameEngine {
   }
 
   public triggerExploreInteract() {
-    if (this.gameState !== 'EXPLORING') return;
+    if (this.gameState !== 'EXPLORING' || this.isBattleDying) return;
     const nearest = this.findNearestInteractable();
     if (!nearest) return;
 
     nearest.completed = true;
     nearest.onActivate();
+    this.battleWorld.healPlayer(35);
     SoundEffects.playPowerUp();
     this.playerInstance?.triggerCoinCollect();
 
@@ -948,7 +1011,7 @@ export class GameEngine {
       this.callbacks.onExploreCoinReward?.(nearest.rewardCoins);
     }
 
-    this.exploreFeedback = nearest.feedbackText;
+    this.exploreFeedback = `${nearest.feedbackText} (+35 HP Restored)`;
     this.exploreFeedbackTimer = 4.8;
     this.syncExploreState();
   }
@@ -997,6 +1060,7 @@ export class GameEngine {
       totalInteractions: this.openWorld.interactables.length,
       coinsCollected: this.exploreCoinsCollected,
       isSprinting,
+      battle: this.battleWorld.getStats(),
     });
   }
 
@@ -1026,7 +1090,9 @@ export class GameEngine {
       if (this.gameState === 'EXPLORING') {
         this.playerInstance.group.position.copy(prevPos);
         this.playerInstance.group.rotation.copy(prevRot);
+        this.playerInstance.setCombatGearVisible(true);
       } else {
+        this.playerInstance.setCombatGearVisible(false);
         this.resetPlayerPosition();
       }
     }
@@ -1087,9 +1153,15 @@ export class GameEngine {
 
   public startRun() {
     this.clearCountdownTimer();
+    this.isBattleDying = false;
+    this.battleDeathTimer = 0;
+    this.battleDeathKiller = null;
     this.resetExploreInput();
     this.runnerWorldGroup.visible = true;
     this.exploreWorldGroup.visible = false;
+    this.battleWorld.group.visible = false;
+    this.playerInstance?.setDead(false);
+    this.playerInstance?.setCombatGearVisible(false);
 
     this.resetPlayerPosition();
     this.initTrack();
@@ -1148,10 +1220,16 @@ export class GameEngine {
 
   public returnToMainMenu() {
     this.clearCountdownTimer();
+    this.isBattleDying = false;
+    this.battleDeathTimer = 0;
+    this.battleDeathKiller = null;
     this.resetExploreInput();
     // Showcase the scenic Sunstone Island Open-World vista on Main Menu
     this.runnerWorldGroup.visible = false;
     this.exploreWorldGroup.visible = true;
+    this.battleWorld.group.visible = false;
+    this.playerInstance?.setDead(false);
+    this.playerInstance?.setCombatGearVisible(false);
     this.resetPlayerPosition();
     this.playerX = this.openWorld.spawnPoint.x;
     this.playerY = this.openWorld.spawnPoint.y;
@@ -1359,6 +1437,33 @@ export class GameEngine {
     // 1. Animate Open World (ocean waves, Fresnel reflections, waterfall, wind sway, rain sheen, coins)
     this.openWorld.animate(time, dt, this.getOpenWorldAnimateInfo());
 
+    // 1b. Handle Dramatic 3D Death Sequence before Battle Game Over Modal
+    if (this.isBattleDying) {
+      this.battleDeathTimer = Math.max(0, this.battleDeathTimer - dt);
+      const deathProgress = 1 - this.battleDeathTimer / 1.15;
+      const surface = this.openWorld.sampleSurface(this.playerX, this.playerZ, this.playerY);
+      this.playerY = THREE.MathUtils.damp(this.playerY, surface.groundY, 16.0, dt);
+      this.playerInstance.group.position.set(this.playerX, this.playerY, this.playerZ);
+      this.playerInstance.group.rotation.y = this.exploreCharYaw;
+      this.playerInstance.animateDeath(deathProgress);
+
+      this.battleWorld.update(dt, time, this.playerX, this.playerY, this.playerZ, this.camera.position, () => {});
+
+      const orbitYaw = this.exploreCamYaw + deathProgress * 0.55;
+      const camX = this.playerX - Math.sin(orbitYaw) * 6.5;
+      const camZ = this.playerZ - Math.cos(orbitYaw) * 6.5;
+      const camY = Math.max(surface.groundY + 2.4, this.playerY + 2.6);
+      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, camX, 6.0, dt);
+      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, camY, 6.0, dt);
+      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, camZ, 6.0, dt);
+      this.camera.lookAt(this.playerX, this.playerY + 0.55, this.playerZ);
+
+      if (this.battleDeathTimer <= 0) {
+        this.triggerBattleGameOver();
+      }
+      return;
+    }
+
     // 2. Keyboard Camera Orbit (Q / C)
     if (this.exploreInput.camLeft) this.exploreCamYaw += 1.9 * dt;
     if (this.exploreInput.camRight) this.exploreCamYaw -= 1.9 * dt;
@@ -1483,7 +1588,50 @@ export class GameEngine {
 
     this.playerInstance.group.position.set(this.playerX, this.playerY, this.playerZ);
     this.playerInstance.group.rotation.set(0, this.exploreCharYaw, 0);
+    const battleStats = this.battleWorld.getStats();
+    this.playerInstance.setBlocking(battleStats.isBlocking);
     this.playerInstance.animateLocomotion(time, locoMode, speedRatio, !this.exploreIsGrounded, landingFactor);
+
+    // 6b. Update Battle World 3D Enemies, Attacks, Parries & Hit Sparks
+    const battleResult = this.battleWorld.update(
+      dt,
+      time,
+      this.playerX,
+      this.playerY,
+      this.playerZ,
+      this.camera.position,
+      (_damage, blocked) => {
+        this.playerInstance.triggerHitFlash();
+        if (!blocked) {
+          this.cameraShakeTimer = 0.16;
+        }
+      }
+    );
+    if (battleResult.coinsEarned > 0) {
+      this.exploreCoinsCollected += battleResult.coinsEarned;
+      this.callbacks.onExploreCoinReward?.(battleResult.coinsEarned);
+      this.syncExploreState();
+    }
+    if (battleResult.feedbackText) {
+      this.exploreFeedback = battleResult.feedbackText;
+      this.exploreFeedbackTimer = 3.5;
+      this.syncExploreState();
+    }
+    if (battleResult.playerDied) {
+      this.isBattleDying = true;
+      this.battleDeathTimer = 1.15;
+      this.battleDeathKiller = battleResult.killerName;
+      this.exploreVelX = 0;
+      this.exploreVelZ = 0;
+      this.exploreVelY = 0;
+      this.resetExploreInput();
+      this.playerInstance.setDead(true);
+      SoundEffects.playBeastRoar();
+      SoundEffects.playCrash();
+      SoundEffects.stopJungleAmbient();
+      this.syncExploreState();
+      return;
+    }
 
     // 7. Collect Open-World Gold Coins
     for (let i = 0; i < this.openWorld.coins.length; i++) {
@@ -1883,6 +2031,34 @@ export class GameEngine {
       isNewHighScore,
       isNewBestDistance,
       deathReason: 'BEAST',
+      mode: 'RUNNER',
+    };
+
+    this.callbacks.onGameOver(summary);
+  }
+
+  private triggerBattleGameOver() {
+    this.isBattleDying = false;
+    SoundEffects.stopJungleAmbient();
+    const stats = this.battleWorld.getStats();
+    this.setGameState('GAME_OVER');
+
+    const battleScore =
+      stats.enemiesDefeated * 150 +
+      Math.max(0, stats.wave - 1) * 500 +
+      this.exploreCoinsCollected * 25;
+
+    const summary: RunSummary = {
+      score: battleScore,
+      distance: 0,
+      coins: this.exploreCoinsCollected,
+      isNewHighScore: false,
+      isNewBestDistance: false,
+      deathReason: 'BATTLE_DEFEAT',
+      mode: 'BATTLE',
+      killerName: this.battleDeathKiller || 'Island Raiders',
+      enemiesDefeated: stats.enemiesDefeated,
+      waveReached: stats.wave,
     };
 
     this.callbacks.onGameOver(summary);

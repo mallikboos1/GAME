@@ -15,6 +15,23 @@ export type TimeOfDayPreset = 'AUTO' | 'DAY' | 'SUNSET' | 'NIGHT';
 
 export type WeatherType = 'AUTO' | 'CLEAR' | 'BREEZY' | 'RAIN';
 
+export interface BattleWorldStats {
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  maxStamina: number;
+  enemiesDefeated: number;
+  activeEnemies: number;
+  wave: number;
+  comboCount: number;
+  isBlocking: boolean;
+  specialCooldown: number;
+  targetEnemyName: string | null;
+  targetEnemyHp: number;
+  targetEnemyMaxHp: number;
+  battleStatus: string | null;
+}
+
 export interface ExploreState {
   locationName: string;
   surfaceType: 'ROAD' | 'BRIDGE' | 'BEACH' | 'GRASS' | 'STONE' | 'WATER';
@@ -31,6 +48,7 @@ export interface ExploreState {
   totalInteractions: number;
   coinsCollected: number;
   isSprinting: boolean;
+  battle: BattleWorldStats;
 }
 
 export type Lane = -1 | 0 | 1;
@@ -116,7 +134,11 @@ export interface RunSummary {
   coins: number;
   isNewHighScore: boolean;
   isNewBestDistance: boolean;
-  deathReason?: 'TRAP' | 'BEAST';
+  deathReason?: 'TRAP' | 'BEAST' | 'BATTLE_DEFEAT';
+  mode?: 'RUNNER' | 'BATTLE';
+  killerName?: string | null;
+  enemiesDefeated?: number;
+  waveReached?: number;
 }
 
 export type AuthProviderType = 'email' | 'github';

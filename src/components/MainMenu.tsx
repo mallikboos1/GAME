@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Play,
-  Compass,
+  Swords,
   Trophy,
   ShoppingBag,
   Users,
@@ -189,7 +189,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           JUNGLE ESCAPE 3D
         </h1>
         <p className="text-white text-sm md:text-base max-w-lg mt-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] font-medium">
-          Outrun the Shadow Beast across ancient ruins, or freely explore Sunstone Island&apos;s bridges, beaches, ocean waves, forests, and mountains.
+          Outrun the Shadow Beast in Endless Runner, or battle monsters across Sunstone Island&apos;s 3D Battle World.
         </p>
 
         {/* Selected Explorer Pill */}
@@ -207,7 +207,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       {/* Bottom Control Bar: Dual Mode CTAs & Modal Triggers */}
       <div className="flex flex-col items-center gap-3.5 w-full max-w-xl mx-auto pointer-events-auto">
-        {/* Primary Action Row: Endless Runner + Open-World Free Explore */}
+        {/* Primary Action Row: Endless Runner + 3D Battle World */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
           <button
             onClick={onStartRun}
@@ -221,8 +221,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             onClick={onStartExplore}
             className="w-full py-4 px-6 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 active:scale-98 transition shadow-[0_6px_25px_rgba(16,185,129,0.45)] rounded-2xl flex items-center justify-center gap-2.5 text-slate-950 font-black text-lg tracking-wider cursor-pointer border-t-2 border-emerald-200"
           >
-            <Compass size={22} />
-            <span>EXPLORE WORLD</span>
+            <Swords size={22} />
+            <span>BATTLE WORLD</span>
           </button>
         </div>
 

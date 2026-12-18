@@ -484,6 +484,107 @@ class SoundEffectsService {
       this.ambientTimer = null;
     }
   }
+
+  public playSwordSlash(comboStep: number = 1, isSpecial: boolean = false) {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      const baseFreq = isSpecial ? 980 : 620 + comboStep * 130;
+      filter.frequency.setValueAtTime(baseFreq, t);
+      filter.frequency.exponentialRampToValueAtTime(220, t + (isSpecial ? 0.34 : 0.18));
+      filter.Q.setValueAtTime(1.4, t);
+
+      const nGain = this.ctx.createGain();
+      this.applyCleanEnvelope(nGain, t, 0.01, isSpecial ? 0.28 : 0.2, isSpecial ? 0.34 : 0.19);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(t, 0.02, isSpecial ? 0.36 : 0.21);
+      noise.stop(t + (isSpecial ? 0.36 : 0.21));
+    }
+
+    // Crisp blade metallic shimmer
+    const osc = this.ctx.createOscillator();
+    const oGain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isSpecial ? 540 : 410 + comboStep * 55, t);
+    osc.frequency.exponentialRampToValueAtTime(175, t + (isSpecial ? 0.26 : 0.14));
+    this.applyCleanEnvelope(oGain, t, 0.005, 0.1, isSpecial ? 0.27 : 0.15);
+    osc.connect(oGain);
+    oGain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + (isSpecial ? 0.28 : 0.16));
+  }
+
+  public playEnemyHit(isHeavy: boolean = false) {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isHeavy ? 175 : 145, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + (isHeavy ? 0.18 : 0.12));
+
+    this.applyCleanEnvelope(gain, t, 0.004, isHeavy ? 0.34 : 0.24, isHeavy ? 0.2 : 0.14);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + (isHeavy ? 0.21 : 0.15));
+  }
+
+  public playBlockParry() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    [520, 780].forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, t + 0.16);
+      this.applyCleanEnvelope(gain, t, 0.004, idx === 0 ? 0.18 : 0.12, 0.18);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.19);
+    });
+  }
+
+  public playVictoryWave() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = t + idx * 0.07;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      this.applyCleanEnvelope(gain, start, 0.008, 0.16, 0.28);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+  }
 }
 
 export const SoundEffects = new SoundEffectsService();

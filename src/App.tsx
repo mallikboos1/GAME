@@ -49,6 +49,22 @@ const INITIAL_EXPLORE_STATE: ExploreState = {
   totalInteractions: 8,
   coinsCollected: 0,
   isSprinting: false,
+  battle: {
+    hp: 100,
+    maxHp: 100,
+    stamina: 100,
+    maxStamina: 100,
+    enemiesDefeated: 0,
+    activeEnemies: 6,
+    wave: 1,
+    comboCount: 0,
+    isBlocking: false,
+    specialCooldown: 0,
+    targetEnemyName: null,
+    targetEnemyHp: 0,
+    targetEnemyMaxHp: 1,
+    battleStatus: null,
+  },
 };
 
 export default function App() {
@@ -104,8 +120,18 @@ export default function App() {
 
   // Swipe & Orbit Pointer Tracking
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const orbitDragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
+  const orbitDragRef = useRef<{
+    active: boolean;
+    button: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+  }>({
     active: false,
+    button: 0,
+    startX: 0,
+    startY: 0,
     lastX: 0,
     lastY: 0,
   });
@@ -159,6 +185,10 @@ export default function App() {
         onStateChange: (st) => setGameState(st),
         onCountdownUpdate: (num) => setCountdownNum(num),
         onGameOver: (summary) => {
+          if (summary.mode === 'BATTLE') {
+            setLastSummary(summary);
+            return;
+          }
           const rec = SaveManager.recordRun(summary.score, summary.distance, summary.coins);
           summary.isNewHighScore = rec.isNewHighScore;
           summary.isNewBestDistance = rec.isNewBestDistance;
@@ -268,6 +298,22 @@ export default function App() {
           case 'E':
             if (!e.repeat) engineRef.current.triggerExploreInteract();
             break;
+          case 'f':
+          case 'F':
+          case 'j':
+          case 'J':
+            if (!e.repeat) engineRef.current.triggerExploreAttack(false);
+            break;
+          case 'k':
+          case 'K':
+          case 'x':
+          case 'X':
+            if (!e.repeat) engineRef.current.triggerExploreAttack(true);
+            break;
+          case 'b':
+          case 'B':
+            if (!e.repeat) engineRef.current.setExploreBlocking(true);
+            break;
           case 'Escape':
             if (!e.repeat) engineRef.current.returnToMainMenu();
             break;
@@ -349,6 +395,10 @@ export default function App() {
         case 'C':
           engineRef.current.setExploreInput('camRight', false);
           break;
+        case 'b':
+        case 'B':
+          engineRef.current.setExploreBlocking(false);
+          break;
       }
     };
 
@@ -366,10 +416,20 @@ export default function App() {
     };
   }, [gameState, isShopOpen, isCharSelectOpen, isSettingsOpen, isDocsOpen, isAuthOpen]);
 
-  // Pointer Drag Orbit Camera in Open-World Explore Mode
+  // Pointer Drag Orbit Camera + Click Attack / Right-Click Block in Battle World
   const handlePointerDown = (e: React.PointerEvent) => {
     if (gameState !== 'EXPLORING') return;
-    orbitDragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
+    if (e.button === 2) {
+      engineRef.current?.setExploreBlocking(true);
+    }
+    orbitDragRef.current = {
+      active: true,
+      button: e.button,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+    };
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -381,7 +441,20 @@ export default function App() {
     engineRef.current.orbitExploreCamera(dx, dy);
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (gameState === 'EXPLORING' && orbitDragRef.current.active) {
+      if (orbitDragRef.current.button === 2 || e.button === 2) {
+        engineRef.current?.setExploreBlocking(false);
+      } else if (orbitDragRef.current.button === 0) {
+        const moved = Math.hypot(
+          e.clientX - orbitDragRef.current.startX,
+          e.clientY - orbitDragRef.current.startY
+        );
+        if (moved < 7) {
+          engineRef.current?.triggerExploreAttack(false);
+        }
+      }
+    }
     orbitDragRef.current.active = false;
   };
 
@@ -539,6 +612,9 @@ export default function App() {
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onContextMenu={(e) => {
+        if (gameState === 'EXPLORING') e.preventDefault();
+      }}
     >
       {/* Three.js Isolated Canvas Mount */}
       <div ref={canvasMountRef} className="absolute inset-0 z-0 w-full h-full" />
@@ -568,7 +644,7 @@ export default function App() {
         />
       )}
 
-      {/* Open-World Free Exploration HUD */}
+      {/* Battle World Open-World HUD */}
       {gameState === 'EXPLORING' && (
         <ExploreHUD
           exploreState={exploreState}
@@ -578,6 +654,8 @@ export default function App() {
           onToggleSprint={() => engineRef.current?.toggleExploreSprint()}
           onInteract={() => engineRef.current?.triggerExploreInteract()}
           onJump={() => engineRef.current?.exploreJump()}
+          onAttack={(isSpecial) => engineRef.current?.triggerExploreAttack(Boolean(isSpecial))}
+          onBlockChange={(blocking) => engineRef.current?.setExploreBlocking(blocking)}
           onSwitchToRunner={handleStartRun}
           onMainMenu={handleMainMenu}
           onInputChange={(k, pressed) => engineRef.current?.setExploreInput(k, pressed)}
@@ -638,7 +716,7 @@ export default function App() {
           summary={lastSummary}
           bestScore={saveData.highScore}
           bestDistance={saveData.bestDistance}
-          onRetry={handleStartRun}
+          onRetry={lastSummary.mode === 'BATTLE' ? handleStartExplore : handleStartRun}
           onMainMenu={handleMainMenu}
         />
       )}
