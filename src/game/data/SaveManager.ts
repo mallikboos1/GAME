@@ -9,15 +9,16 @@ const SAVE_KEY = 'jungle_escape_3d_savedata_v1';
 export const INITIAL_CHARACTERS: CharacterDef[] = [
   {
     id: 'lara',
-    name: 'Lara Crofton',
-    title: 'Veteran Relic Hunter',
-    bodyColor: '#3b82f6', // Explorer blue jacket
-    accentColor: '#92400e', // Leather straps
-    hatColor: '#b45309', // Fedora
+    name: 'Uzumaki Shinobi',
+    title: '3D HD Rasengan Runner',
+    bodyColor: '#ea580c', // Full-HD vibrant burnt-orange jacket & pants
+    accentColor: '#18181b', // Matte charcoal-black upper jacket, collar & sleeves
+    hatColor: '#facc15', // Spiky golden-yellow 3D hair
+    avatarUrl: '/assets/aistudio/da75652d-9ded-447b-bd9e-e579de5a9cd4_fb88f14e.png',
     unlocked: true,
     price: 0,
-    perk: '+15% Coin Value & Score Bonus',
-    speedMultiplier: 1.0,
+    perk: '+15% Coin Value & Rasengan Chakra Sprint',
+    speedMultiplier: 1.05,
     coinMultiplier: 1.15,
     shieldBonusSec: 0,
   },
@@ -182,6 +183,12 @@ class SaveManagerService {
     this.save();
 
     return { isNewHighScore, isNewBestDistance };
+  }
+
+  public addCoins(amount: number) {
+    if (amount <= 0) return;
+    this.currentSave.totalCoins += Math.floor(amount);
+    this.save();
   }
 
   public selectCharacter(charId: string): boolean {

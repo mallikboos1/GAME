@@ -1,13 +1,27 @@
 /**
  * Jungle Escape 3D - Main Application Entry
- * Renders Three.js WebGL viewport with decoupled high-performance React UI overlay.
+ * Renders Three.js WebGL viewport with decoupled high-performance React UI overlay
+ * supporting Endless Runner Chase Mode and Open-World Free Exploration Mode.
  */
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { GameEngine } from './game/engine/GameEngine';
 import { SaveManager, INITIAL_CHARACTERS } from './game/data/SaveManager';
 import { SoundEffects } from './game/audio/SoundEffects';
-import { AuthUser, CharacterDef, GameState, PowerUpState, RunSummary, SaveData } from './types/game';
+import {
+  AuthUser,
+  BeastState,
+  CharacterDef,
+  ExploreState,
+  GameState,
+  PowerUpState,
+  RunnerRouteInfo,
+  RunSummary,
+  SaveData,
+  TimeOfDayPreset,
+  WeatherType,
+} from './types/game';
 import { HUD } from './components/HUD';
+import { ExploreHUD } from './components/ExploreHUD';
 import { MainMenu } from './components/MainMenu';
 import { PauseModal } from './components/PauseModal';
 import { GameOverModal } from './components/GameOverModal';
@@ -18,6 +32,24 @@ import { DocsViewerModal } from './components/DocsViewerModal';
 import { AuthModal } from './components/AuthModal';
 import { AuthService } from './game/auth/AuthService';
 import { AutoErrorHealer } from './game/diagnostics/AutoErrorHealer';
+
+const INITIAL_EXPLORE_STATE: ExploreState = {
+  locationName: 'Sunstone Coastal Village',
+  surfaceType: 'ROAD',
+  speedMode: 'IDLE',
+  timeOfDayLabel: 'Sunny Blue Sky',
+  timeOfDayPreset: 'AUTO',
+  isNight: false,
+  weatherLabel: 'Clear Breeze',
+  weatherPreset: 'AUTO',
+  isRaining: false,
+  nearbyPrompt: null,
+  interactFeedback: null,
+  interactionsCompleted: 0,
+  totalInteractions: 8,
+  coinsCollected: 0,
+  isSprinting: false,
+};
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement>(null);
@@ -35,6 +67,30 @@ export default function App() {
   // Gameplay Live Metrics
   const [stats, setStats] = useState({ distance: 0, score: 0, coins: 0, speed: 16 });
   const [activePowerUps, setActivePowerUps] = useState<PowerUpState[]>([]);
+  const [beastState, setBeastState] = useState<BeastState>({
+    isChasing: true,
+    proximity: 1,
+    wallHits: 0,
+    statusMessage: null,
+  });
+  const [routeInfo, setRouteInfo] = useState<RunnerRouteInfo>({
+    routeId: 'JUNGLE',
+    routeName: 'Jungle Route',
+    nextRouteName: 'Ocean Route',
+    progress: 0,
+    bannerMessage: null,
+  });
+  const [exploreState, setExploreState] = useState<ExploreState>(INITIAL_EXPLORE_STATE);
+  const [skyStatus, setSkyStatus] = useState<{ label: string; preset: TimeOfDayPreset; isNight: boolean }>({
+    label: 'Sunny Blue Sky',
+    preset: 'AUTO',
+    isNight: false,
+  });
+  const [weatherStatus, setWeatherStatus] = useState<{ label: string; preset: WeatherType; isRaining: boolean }>({
+    label: 'Clear Breeze',
+    preset: 'AUTO',
+    isRaining: false,
+  });
   const [lastSummary, setLastSummary] = useState<RunSummary | null>(null);
   const [countdownNum, setCountdownNum] = useState<number>(3);
 
@@ -46,8 +102,13 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
 
-  // Swipe gesture tracking
+  // Swipe & Orbit Pointer Tracking
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const orbitDragRef = useRef<{ active: boolean; lastX: number; lastY: number }>({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+  });
 
   // Restore User Session on Mount
   useEffect(() => {
@@ -70,7 +131,6 @@ export default function App() {
   useEffect(() => {
     if (!canvasMountRef.current) return;
 
-    // Apply audio settings
     SoundEffects.setMuted(saveData.settings.isMuted);
     SoundEffects.setSfxVolume(saveData.settings.soundVolume);
     SoundEffects.setMusicVolume(saveData.settings.musicVolume);
@@ -81,6 +141,21 @@ export default function App() {
       {
         onStatsUpdate: (s) => setStats(s),
         onPowerUpsUpdate: (p) => setActivePowerUps(p),
+        onBeastUpdate: (b) => setBeastState(b),
+        onRouteChange: (r) => setRouteInfo(r),
+        onExploreUpdate: (ex) => setExploreState(ex),
+        onExploreCoinReward: (coins) => {
+          SaveManager.addCoins(coins);
+          const updatedSave = { ...SaveManager.getSave() };
+          setSaveData(updatedSave);
+          AuthService.syncSaveData(updatedSave);
+        },
+        onTimeOfDayChange: (label, preset, isNight) => {
+          setSkyStatus({ label, preset, isNight });
+        },
+        onWeatherChange: (label, preset, isRaining) => {
+          setWeatherStatus({ label, preset, isRaining });
+        },
         onStateChange: (st) => setGameState(st),
         onCountdownUpdate: (num) => setCountdownNum(num),
         onGameOver: (summary) => {
@@ -102,7 +177,6 @@ export default function App() {
 
     engineRef.current = engine;
 
-    // Initialize automatic error interceptor & self-healing service
     AutoErrorHealer.init({
       getGameState: () => engine.getGameState(),
       onRecoverPlayerPosition: (safeLane) => engine.recoverPlayerToSafeLane(safeLane),
@@ -127,7 +201,7 @@ export default function App() {
     };
   }, []);
 
-  // Keyboard Event Listener
+  // Keyboard Event Listeners (Both Endless Runner & Open-World Free Explore)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isShopOpen || isCharSelectOpen || isSettingsOpen || isDocsOpen || isAuthOpen) {
@@ -142,6 +216,66 @@ export default function App() {
       }
 
       if (!engineRef.current) return;
+
+      // Global Sky Day/Night ('T') & Weather ('R') Shortcuts
+      if (e.key === 't' || e.key === 'T') {
+        if (!e.repeat) engineRef.current.cycleTimeOfDayPreset();
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        if (!e.repeat) engineRef.current.cycleWeatherPreset();
+        return;
+      }
+
+      if (gameState === 'EXPLORING') {
+        switch (e.key) {
+          case 'w':
+          case 'W':
+          case 'ArrowUp':
+            engineRef.current.setExploreInput('forward', true);
+            break;
+          case 's':
+          case 'S':
+          case 'ArrowDown':
+            engineRef.current.setExploreInput('backward', true);
+            break;
+          case 'a':
+          case 'A':
+          case 'ArrowLeft':
+            engineRef.current.setExploreInput('left', true);
+            break;
+          case 'd':
+          case 'D':
+          case 'ArrowRight':
+            engineRef.current.setExploreInput('right', true);
+            break;
+          case 'Shift':
+            engineRef.current.setExploreInput('sprint', true);
+            break;
+          case 'q':
+          case 'Q':
+            engineRef.current.setExploreInput('camLeft', true);
+            break;
+          case 'c':
+          case 'C':
+            engineRef.current.setExploreInput('camRight', true);
+            break;
+          case ' ':
+            e.preventDefault();
+            if (!e.repeat) engineRef.current.exploreJump();
+            break;
+          case 'e':
+          case 'E':
+            if (!e.repeat) engineRef.current.triggerExploreInteract();
+            break;
+          case 'Escape':
+            if (!e.repeat) engineRef.current.returnToMainMenu();
+            break;
+        }
+        return;
+      }
+
+      if (e.repeat) return;
 
       switch (e.key) {
         case 'ArrowLeft':
@@ -181,12 +315,79 @@ export default function App() {
       }
     };
 
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!engineRef.current || gameState !== 'EXPLORING') return;
+      switch (e.key) {
+        case 'w':
+        case 'W':
+        case 'ArrowUp':
+          engineRef.current.setExploreInput('forward', false);
+          break;
+        case 's':
+        case 'S':
+        case 'ArrowDown':
+          engineRef.current.setExploreInput('backward', false);
+          break;
+        case 'a':
+        case 'A':
+        case 'ArrowLeft':
+          engineRef.current.setExploreInput('left', false);
+          break;
+        case 'd':
+        case 'D':
+        case 'ArrowRight':
+          engineRef.current.setExploreInput('right', false);
+          break;
+        case 'Shift':
+          engineRef.current.setExploreInput('sprint', false);
+          break;
+        case 'q':
+        case 'Q':
+          engineRef.current.setExploreInput('camLeft', false);
+          break;
+        case 'c':
+        case 'C':
+          engineRef.current.setExploreInput('camRight', false);
+          break;
+      }
+    };
+
+    const handleWindowBlur = () => {
+      engineRef.current?.resetExploreInput();
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
   }, [gameState, isShopOpen, isCharSelectOpen, isSettingsOpen, isDocsOpen, isAuthOpen]);
 
-  // Touch Gesture Listeners (Swipe Detection)
+  // Pointer Drag Orbit Camera in Open-World Explore Mode
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (gameState !== 'EXPLORING') return;
+    orbitDragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (gameState !== 'EXPLORING' || !orbitDragRef.current.active || !engineRef.current) return;
+    const dx = e.clientX - orbitDragRef.current.lastX;
+    const dy = e.clientY - orbitDragRef.current.lastY;
+    orbitDragRef.current.lastX = e.clientX;
+    orbitDragRef.current.lastY = e.clientY;
+    engineRef.current.orbitExploreCamera(dx, dy);
+  };
+
+  const handlePointerUp = () => {
+    orbitDragRef.current.active = false;
+  };
+
+  // Touch Gesture Listeners (Swipe Detection for Runner Mode)
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (gameState !== 'PLAYING') return;
     const touch = e.touches[0];
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
   };
@@ -201,14 +402,12 @@ export default function App() {
     const deadZone = 32 / saveData.settings.swipeSensitivity;
 
     if (Math.abs(dx) > Math.abs(dy)) {
-      // Horizontal Swipe
       if (dx > deadZone) {
         engineRef.current.moveRight();
       } else if (dx < -deadZone) {
         engineRef.current.moveLeft();
       }
     } else {
-      // Vertical Swipe
       if (dy > deadZone) {
         engineRef.current.slide();
       } else if (dy < -deadZone) {
@@ -220,6 +419,18 @@ export default function App() {
   // Actions
   const handleStartRun = useCallback(() => {
     engineRef.current?.startRun();
+  }, []);
+
+  const handleStartExplore = useCallback(() => {
+    engineRef.current?.startExploreMode();
+  }, []);
+
+  const handleCycleTimeOfDay = useCallback(() => {
+    engineRef.current?.cycleTimeOfDayPreset();
+  }, []);
+
+  const handleCycleWeather = useCallback(() => {
+    engineRef.current?.cycleWeatherPreset();
   }, []);
 
   const handlePause = useCallback(() => {
@@ -324,8 +535,12 @@ export default function App() {
       className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans select-none touch-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
     >
-      {/* Three.js Isolated Canvas Mount (Per Three.js skill) */}
+      {/* Three.js Isolated Canvas Mount */}
       <div ref={canvasMountRef} className="absolute inset-0 z-0 w-full h-full" />
 
       {/* Main Menu UI */}
@@ -334,7 +549,16 @@ export default function App() {
           saveData={saveData}
           activeCharacter={activeChar}
           currentUser={currentUser}
+          skyTimeLabel={skyStatus.label}
+          skyPreset={skyStatus.preset}
+          isNight={skyStatus.isNight}
+          weatherLabel={weatherStatus.label}
+          weatherPreset={weatherStatus.preset}
+          isRaining={weatherStatus.isRaining}
           onStartRun={handleStartRun}
+          onStartExplore={handleStartExplore}
+          onCycleTimeOfDay={handleCycleTimeOfDay}
+          onCycleWeather={handleCycleWeather}
           onOpenShop={() => setIsShopOpen(true)}
           onOpenCharacters={() => setIsCharSelectOpen(true)}
           onOpenSettings={() => setIsSettingsOpen(true)}
@@ -344,16 +568,40 @@ export default function App() {
         />
       )}
 
+      {/* Open-World Free Exploration HUD */}
+      {gameState === 'EXPLORING' && (
+        <ExploreHUD
+          exploreState={exploreState}
+          totalVaultCoins={saveData.totalCoins}
+          onCycleTimeOfDay={handleCycleTimeOfDay}
+          onCycleWeather={handleCycleWeather}
+          onToggleSprint={() => engineRef.current?.toggleExploreSprint()}
+          onInteract={() => engineRef.current?.triggerExploreInteract()}
+          onJump={() => engineRef.current?.exploreJump()}
+          onSwitchToRunner={handleStartRun}
+          onMainMenu={handleMainMenu}
+          onInputChange={(k, pressed) => engineRef.current?.setExploreInput(k, pressed)}
+        />
+      )}
+
       {/* Countdown Overlay */}
       {gameState === 'COUNTDOWN' && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none">
-          <div className="text-7xl md:text-9xl font-black text-amber-400 drop-shadow-[0_0_40px_rgba(245,158,11,0.8)] animate-ping">
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 pointer-events-none">
+          <div className="px-4 py-2 rounded-2xl bg-red-950/90 border border-red-500/70 text-red-200 text-xs md:text-sm font-black tracking-widest uppercase shadow-xl flex items-center gap-3 animate-bounce">
+            <img
+              src="/assets/aistudio/images_7f69d6c1.jpg"
+              alt="Shadow Beast"
+              className="w-9 h-9 rounded-xl object-cover border border-red-400 shadow"
+            />
+            <span>DANGEROUS BEAST ATTACKING! ESCAPE!</span>
+          </div>
+          <div className="text-7xl md:text-9xl font-black text-amber-400 drop-shadow-[0_0_40px_rgba(245,158,11,0.8)] animate-pulse">
             {countdownNum}
           </div>
         </div>
       )}
 
-      {/* In-Game HUD */}
+      {/* Runner In-Game HUD */}
       {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
         <HUD
           score={stats.score}
@@ -361,6 +609,11 @@ export default function App() {
           coins={stats.coins}
           speed={stats.speed}
           powerUps={activePowerUps}
+          beastState={beastState}
+          routeInfo={routeInfo}
+          skyTimeLabel={skyStatus.label}
+          isNight={skyStatus.isNight}
+          onCycleTimeOfDay={handleCycleTimeOfDay}
           onPause={handlePause}
           onMoveLeft={() => engineRef.current?.moveLeft()}
           onMoveRight={() => engineRef.current?.moveRight()}

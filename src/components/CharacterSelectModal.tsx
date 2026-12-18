@@ -65,10 +65,18 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                 <div className="flex items-center gap-4 flex-1">
                   {/* Color Avatar Swatch */}
                   <div
-                    className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-inner relative border-2"
+                    className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-inner relative border-2 overflow-hidden"
                     style={{ backgroundColor: char.bodyColor, borderColor: char.accentColor }}
                   >
-                    <span className="text-2xl drop-shadow">🤠</span>
+                    {char.avatarUrl ? (
+                      <img
+                        src={char.avatarUrl}
+                        alt={char.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-2xl drop-shadow">🤠</span>
+                    )}
                     {isSelected && (
                       <div className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-amber-400 text-slate-950 rounded-full flex items-center justify-center shadow">
                         <Check size={14} className="stroke-[3]" />

@@ -1,37 +1,115 @@
 /**
  * Procedural Web Audio API Sound Synthesizer
- * Zero external audio files required - 100% offline, zero-latency synthesis
+ * Clean, click-free, limiter-protected synthesis with zero static hiss,
+ * zero harsh unfiltered square/saw bursts, and zero tab-focus queue buildup.
  */
 
 class SoundEffectsService {
   private ctx: AudioContext | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private masterGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
   private isMuted: boolean = false;
   private sfxVolume: number = 0.8;
-  private musicVolume: number = 0.5;
+  private musicVolume: number = 0.45;
   private ambientTimer: number | null = null;
   private isMusicRunning: boolean = false;
+  private gestureBound: boolean = false;
 
-  private initContext() {
+  constructor() {
+    this.bindGestureUnlock();
+  }
+
+  private bindGestureUnlock() {
+    if (typeof window === 'undefined' || this.gestureBound) return;
+    this.gestureBound = true;
+
+    const unlock = () => {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+  }
+
+  private ensureContext(allowCreate: boolean = true): boolean {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!allowCreate || typeof window === 'undefined') return false;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return false;
+
       this.ctx = new AudioCtx();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.005, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
+
       this.masterGain = this.ctx.createGain();
+      this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.connect(this.masterGain);
+      this.sfxGain.connect(this.compressor);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.connect(this.masterGain);
+      this.musicGain.connect(this.compressor);
 
+      this.noiseBuffer = this.createSmoothPinkNoiseBuffer(this.ctx);
       this.updateVolumes();
     }
+
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
+    return this.ctx.state === 'running';
+  }
+
+  /**
+   * Generates a single reusable pink/brown-weighted noise buffer (1.0s)
+   * using Paul Kellet's pinking filter + smooth edge fade to avoid harsh white static.
+   */
+  private createSmoothPinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * 1.0);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    let b3 = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
+
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      const sample = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.08;
+      b6 = white * 0.115926;
+
+      // Soft edge fade in/out so looping/slicing never clicks
+      const fadeSamples = 256;
+      let env = 1.0;
+      if (i < fadeSamples) env = i / fadeSamples;
+      else if (i > length - fadeSamples) env = (length - i) / fadeSamples;
+
+      data[i] = Math.max(-0.9, Math.min(0.9, sample * env));
+    }
+    return buffer;
   }
 
   public setMuted(muted: boolean) {
@@ -50,81 +128,32 @@ class SoundEffectsService {
   }
 
   private updateVolumes() {
-    if (!this.masterGain || !this.sfxGain || !this.musicGain) return;
-    this.masterGain.gain.value = this.isMuted ? 0 : 1;
-    this.sfxGain.gain.value = this.sfxVolume;
-    this.musicGain.gain.value = this.musicVolume;
+    if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : 1, now, 0.015);
+    this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.015);
+    this.musicGain.gain.setTargetAtTime(this.musicVolume, now, 0.015);
+  }
+
+  private applyCleanEnvelope(gainNode: GainNode, t: number, attack: number, peak: number, duration: number) {
+    gainNode.gain.setValueAtTime(0.0001, t);
+    gainNode.gain.linearRampToValueAtTime(peak, t + attack);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, t + duration);
   }
 
   public playJump() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
 
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(160, t);
-    osc.frequency.exponentialRampToValueAtTime(420, t + 0.18);
+    osc.frequency.setValueAtTime(170, t);
+    osc.frequency.exponentialRampToValueAtTime(410, t + 0.16);
 
-    gain.gain.setValueAtTime(0.3, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-
-    osc.start(t);
-    osc.stop(t + 0.23);
-  }
-
-  public playSlide() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain || this.isMuted) return;
-
-    const t = this.ctx.currentTime;
-    const bufferSize = this.ctx.sampleRate * 0.25;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.18;
-    }
-
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(700, t);
-    filter.frequency.exponentialRampToValueAtTime(180, t + 0.24);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.35, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.25);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxGain);
-
-    noise.start(t);
-    noise.stop(t + 0.26);
-  }
-
-  public playCoin() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain || this.isMuted) return;
-
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    // High crystalline double-tone
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(987.77, t); // B5
-    osc.frequency.setValueAtTime(1318.51, t + 0.05); // E6
-
-    gain.gain.setValueAtTime(0.22, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    this.applyCleanEnvelope(gain, t, 0.008, 0.22, 0.2);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -133,141 +162,319 @@ class SoundEffectsService {
     osc.stop(t + 0.21);
   }
 
-  public playPowerUp() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+  public playFootstep(surface: string = 'GRASS') {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    const baseFreq =
+      surface === 'WATER'
+        ? 230
+        : surface === 'BRIDGE'
+        ? 135
+        : surface === 'ROAD' || surface === 'STONE'
+        ? 170
+        : surface === 'BEACH'
+        ? 100
+        : 115;
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq * (0.95 + Math.random() * 0.1), t);
+    osc.frequency.exponentialRampToValueAtTime(52, t + 0.06);
+
+    this.applyCleanEnvelope(gain, t, 0.005, surface === 'WATER' ? 0.075 : 0.06, 0.065);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.072);
+  }
+
+  public playLand() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(112, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+
+    this.applyCleanEnvelope(gain, t, 0.005, 0.18, 0.12);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.13);
+  }
+
+  public playSlide() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || !this.noiseBuffer || this.isMuted) return;
 
     const t = this.ctx.currentTime;
-    const notes = [440, 554.37, 659.25, 880]; // A major arpeggio
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(520, t);
+    filter.frequency.exponentialRampToValueAtTime(190, t + 0.22);
+    filter.Q.setValueAtTime(1.1, t);
+
+    const gain = this.ctx.createGain();
+    this.applyCleanEnvelope(gain, t, 0.015, 0.24, 0.23);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    noise.start(t, 0.05, 0.25);
+    noise.stop(t + 0.25);
+  }
+
+  public playCoin() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    // Warm golden bell double-tone
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(987.77, t); // B5
+    osc.frequency.setValueAtTime(1318.51, t + 0.055); // E6
+
+    this.applyCleanEnvelope(gain, t, 0.005, 0.16, 0.18);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(t);
+    osc.stop(t + 0.19);
+  }
+
+  public playPowerUp() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    const notes = [440, 554.37, 659.25, 880]; // A major chime
     notes.forEach((freq, idx) => {
       if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      const start = t + idx * 0.06;
+      const start = t + idx * 0.055;
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, start);
 
-      gain.gain.setValueAtTime(0.25, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+      this.applyCleanEnvelope(gain, start, 0.006, 0.18, 0.22);
 
       osc.connect(gain);
       gain.connect(this.sfxGain);
 
       osc.start(start);
-      osc.stop(start + 0.26);
+      osc.stop(start + 0.23);
     });
   }
 
   public playShieldBreak() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
 
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(320, t);
-    osc.frequency.exponentialRampToValueAtTime(60, t + 0.35);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.28);
 
-    gain.gain.setValueAtTime(0.4, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(950, t);
+    filter.frequency.exponentialRampToValueAtTime(220, t + 0.28);
 
-    osc.connect(gain);
+    this.applyCleanEnvelope(gain, t, 0.006, 0.28, 0.3);
+
+    osc.connect(filter);
+    filter.connect(gain);
     gain.connect(this.sfxGain);
 
     osc.start(t);
-    osc.stop(t + 0.37);
+    osc.stop(t + 0.31);
   }
 
   public playCrash() {
-    this.initContext();
-    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
 
     const t = this.ctx.currentTime;
-    // Low punch
+    // Deep earth/stone thud
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(120, t);
-    osc.frequency.exponentialRampToValueAtTime(30, t + 0.4);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(118, t);
+    osc.frequency.exponentialRampToValueAtTime(34, t + 0.34);
 
-    gain.gain.setValueAtTime(0.6, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.45);
+    this.applyCleanEnvelope(gain, t, 0.006, 0.42, 0.36);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(t);
-    osc.stop(t + 0.46);
+    osc.stop(t + 0.38);
 
-    // Impact crunch noise
-    const bufferSize = this.ctx.sampleRate * 0.35;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.35;
+    // Filtered low-end stone crunch (never raw white static!)
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(420, t);
+      filter.frequency.exponentialRampToValueAtTime(95, t + 0.28);
+
+      const nGain = this.ctx.createGain();
+      this.applyCleanEnvelope(nGain, t, 0.008, 0.3, 0.28);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(t, 0.05, 0.3);
+      noise.stop(t + 0.3);
     }
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-    const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(0.5, t);
-    nGain.gain.exponentialRampToValueAtTime(0.01, t + 0.35);
-    noise.connect(nGain);
-    nGain.connect(this.sfxGain);
-    noise.start(t);
-    noise.stop(t + 0.36);
+  }
+
+  public playWallHit() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(125, t);
+    osc.frequency.exponentialRampToValueAtTime(46, t + 0.19);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(360, t);
+
+    this.applyCleanEnvelope(gain, t, 0.005, 0.3, 0.2);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.22);
+  }
+
+  public playBeastRoar() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+
+    // Warm filtered low growl
+    const osc = this.ctx.createOscillator();
+    const oscFilter = this.ctx.createBiquadFilter();
+    const oscGain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(88, t);
+    osc.frequency.linearRampToValueAtTime(122, t + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.52);
+
+    oscFilter.type = 'lowpass';
+    oscFilter.frequency.setValueAtTime(280, t);
+    oscFilter.frequency.exponentialRampToValueAtTime(110, t + 0.52);
+
+    this.applyCleanEnvelope(oscGain, t, 0.02, 0.28, 0.54);
+
+    osc.connect(oscFilter);
+    oscFilter.connect(oscGain);
+    oscGain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.56);
+
+    // Filtered low breath rumble
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(240, t);
+      filter.frequency.exponentialRampToValueAtTime(105, t + 0.48);
+      filter.Q.setValueAtTime(1.8, t);
+
+      const nGain = this.ctx.createGain();
+      this.applyCleanEnvelope(nGain, t, 0.025, 0.22, 0.48);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(t, 0.04, 0.5);
+      noise.stop(t + 0.5);
+    }
   }
 
   public startJungleAmbient() {
     if (this.isMusicRunning) return;
     this.isMusicRunning = true;
-    this.initContext();
 
-    // Rhythmic tribal percussion pulse (synthesized congas/djembe)
-    let beat = 0;
-    const playBeat = () => {
+    // Gentle pentatonic wooden marimba melody + warm deep conga groove (zero shrill chirps!)
+    const marimbaNotes = [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66];
+    let step = 0;
+
+    const scheduleStep = () => {
       if (!this.isMusicRunning) return;
-      this.initContext();
-      if (this.ctx && this.musicGain && !this.isMuted) {
+
+      const isVisible = typeof document === 'undefined' || !document.hidden;
+      if (isVisible && this.ctx && this.ctx.state === 'running' && this.musicGain && !this.isMuted) {
         const t = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
 
-        const isAccented = beat % 4 === 0;
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(isAccented ? 130 : 95, t);
-        osc.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        // Warm soft wooden conga pulse on beats 0 and 4
+        if (step % 4 === 0 || step % 8 === 6) {
+          const drumOsc = this.ctx.createOscillator();
+          const drumGain = this.ctx.createGain();
+          const accent = step % 8 === 0;
+          drumOsc.type = 'sine';
+          drumOsc.frequency.setValueAtTime(accent ? 115 : 88, t);
+          drumOsc.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+          this.applyCleanEnvelope(drumGain, t, 0.008, accent ? 0.12 : 0.075, 0.14);
+          drumOsc.connect(drumGain);
+          drumGain.connect(this.musicGain);
+          drumOsc.start(t);
+          drumOsc.stop(t + 0.15);
+        }
 
-        gain.gain.setValueAtTime(isAccented ? 0.28 : 0.16, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-
-        osc.connect(gain);
-        gain.connect(this.musicGain);
-
-        osc.start(t);
-        osc.stop(t + 0.16);
-
-        // Random jungle cricket/bird chirp on offbeat
-        if (beat % 8 === 3 && Math.random() > 0.4) {
-          const chirpOsc = this.ctx.createOscillator();
-          const chirpGain = this.ctx.createGain();
-          chirpOsc.type = 'sine';
-          chirpOsc.frequency.setValueAtTime(2400, t + 0.05);
-          chirpOsc.frequency.exponentialRampToValueAtTime(3200, t + 0.12);
-          chirpGain.gain.setValueAtTime(0.03, t + 0.05);
-          chirpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-          chirpOsc.connect(chirpGain);
-          chirpGain.connect(this.musicGain);
-          chirpOsc.start(t + 0.05);
-          chirpOsc.stop(t + 0.16);
+        // Soft warm wooden marimba pluck every 2 steps (no harsh high frequencies)
+        if (step % 2 === 0) {
+          const noteFreq = marimbaNotes[(step / 2) % marimbaNotes.length];
+          const mOsc = this.ctx.createOscillator();
+          const mGain = this.ctx.createGain();
+          mOsc.type = 'sine';
+          mOsc.frequency.setValueAtTime(noteFreq, t);
+          this.applyCleanEnvelope(mGain, t, 0.012, 0.045, 0.28);
+          mOsc.connect(mGain);
+          mGain.connect(this.musicGain);
+          mOsc.start(t);
+          mOsc.stop(t + 0.3);
         }
       }
-      beat = (beat + 1) % 16;
-      this.ambientTimer = window.setTimeout(playBeat, 260);
+
+      step = (step + 1) % 16;
+      this.ambientTimer = window.setTimeout(scheduleStep, 320);
     };
 
-    playBeat();
+    this.ensureContext(true);
+    this.ambientTimer = window.setTimeout(scheduleStep, 320);
   }
 
   public stopJungleAmbient() {

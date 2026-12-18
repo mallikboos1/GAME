@@ -21,12 +21,26 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-6 z-40 animate-fade-in select-none">
       <div className="bg-slate-900 border-2 border-amber-500/50 rounded-3xl max-w-sm w-full p-6 shadow-2xl flex flex-col items-center text-center">
         {/* Banner */}
-        <div className="w-16 h-16 bg-red-500/20 border border-red-500/40 rounded-3xl flex items-center justify-center text-red-400 mb-3 text-3xl">
-          💥
-        </div>
+        {summary.deathReason === 'BEAST' ? (
+          <img
+            src="/assets/aistudio/images_7f69d6c1.jpg"
+            alt="Shadow Beast"
+            className="w-20 h-20 rounded-3xl object-cover border-2 border-red-500/70 shadow-[0_0_25px_rgba(239,68,68,0.5)] mb-3"
+          />
+        ) : (
+          <div className="w-16 h-16 bg-red-500/20 border border-red-500/40 rounded-3xl flex items-center justify-center text-red-400 mb-3 text-3xl">
+            💥
+          </div>
+        )}
 
-        <h2 className="text-2xl font-black text-red-400 tracking-wider">EXPEDITION FAILED</h2>
-        <p className="text-xs text-slate-400 mt-1 mb-4">You tripped on an ancient trap!</p>
+        <h2 className="text-2xl font-black text-red-400 tracking-wider">
+          {summary.deathReason === 'BEAST' ? 'CAUGHT BY THE BEAST!' : 'EXPEDITION FAILED'}
+        </h2>
+        <p className="text-xs text-slate-400 mt-1 mb-4">
+          {summary.deathReason === 'BEAST'
+            ? 'The dangerous Shadow Beast caught up and attacked you!'
+            : 'You tripped on an ancient trap!'}
+        </p>
 
         {/* New High Score Celebratory Banner */}
         {summary.isNewHighScore && (

@@ -8,7 +8,30 @@ export type GameState =
   | 'COUNTDOWN'
   | 'PLAYING'
   | 'PAUSED'
-  | 'GAME_OVER';
+  | 'GAME_OVER'
+  | 'EXPLORING';
+
+export type TimeOfDayPreset = 'AUTO' | 'DAY' | 'SUNSET' | 'NIGHT';
+
+export type WeatherType = 'AUTO' | 'CLEAR' | 'BREEZY' | 'RAIN';
+
+export interface ExploreState {
+  locationName: string;
+  surfaceType: 'ROAD' | 'BRIDGE' | 'BEACH' | 'GRASS' | 'STONE' | 'WATER';
+  speedMode: 'IDLE' | 'WALK' | 'RUN' | 'JUMP';
+  timeOfDayLabel: string;
+  timeOfDayPreset: TimeOfDayPreset;
+  isNight: boolean;
+  weatherLabel: string;
+  weatherPreset: WeatherType;
+  isRaining: boolean;
+  nearbyPrompt: string | null;
+  interactFeedback: string | null;
+  interactionsCompleted: number;
+  totalInteractions: number;
+  coinsCollected: number;
+  isSprinting: boolean;
+}
 
 export type Lane = -1 | 0 | 1;
 
@@ -27,6 +50,7 @@ export interface CharacterDef {
   bodyColor: string;
   accentColor: string;
   hatColor: string;
+  avatarUrl?: string;
   unlocked: boolean;
   price: number;
   perk: string;
@@ -69,12 +93,30 @@ export interface SaveData {
   };
 }
 
+export interface BeastState {
+  isChasing: boolean;
+  proximity: number; // 0 (far) to 1 (right behind player)
+  wallHits: number;
+  statusMessage: string | null;
+}
+
+export type RunnerRouteId = 'JUNGLE' | 'OCEAN' | 'WATER_BRIDGE' | 'MOUNTAIN' | 'FOREST';
+
+export interface RunnerRouteInfo {
+  routeId: RunnerRouteId;
+  routeName: string;
+  nextRouteName: string;
+  progress: number;
+  bannerMessage: string | null;
+}
+
 export interface RunSummary {
   score: number;
   distance: number;
   coins: number;
   isNewHighScore: boolean;
   isNewBestDistance: boolean;
+  deathReason?: 'TRAP' | 'BEAST';
 }
 
 export type AuthProviderType = 'email' | 'github';

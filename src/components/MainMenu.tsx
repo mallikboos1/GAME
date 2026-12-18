@@ -1,12 +1,41 @@
 import React from 'react';
-import { Play, Trophy, ShoppingBag, Users, Settings, BookOpen, Volume2, VolumeX, LogIn, UserPlus, User } from 'lucide-react';
-import { AuthUser, CharacterDef, SaveData } from '../types/game';
+import {
+  Play,
+  Compass,
+  Trophy,
+  ShoppingBag,
+  Users,
+  Settings,
+  BookOpen,
+  Volume2,
+  VolumeX,
+  LogIn,
+  UserPlus,
+  User,
+  Sun,
+  Moon,
+  Sunset,
+  Clock,
+  CloudRain,
+  Wind,
+  CloudSun,
+} from 'lucide-react';
+import { AuthUser, CharacterDef, SaveData, TimeOfDayPreset, WeatherType } from '../types/game';
 
 interface MainMenuProps {
   saveData: SaveData;
   activeCharacter: CharacterDef;
   currentUser: AuthUser | null;
+  skyTimeLabel: string;
+  skyPreset: TimeOfDayPreset;
+  isNight: boolean;
+  weatherLabel: string;
+  weatherPreset: WeatherType;
+  isRaining: boolean;
   onStartRun: () => void;
+  onStartExplore: () => void;
+  onCycleTimeOfDay: () => void;
+  onCycleWeather: () => void;
   onOpenShop: () => void;
   onOpenCharacters: () => void;
   onOpenSettings: () => void;
@@ -19,7 +48,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   saveData,
   activeCharacter,
   currentUser,
+  skyTimeLabel,
+  skyPreset,
+  isNight,
+  weatherLabel,
+  weatherPreset,
+  isRaining,
   onStartRun,
+  onStartExplore,
+  onCycleTimeOfDay,
+  onCycleWeather,
   onOpenShop,
   onOpenCharacters,
   onOpenSettings,
@@ -27,6 +65,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenAuth,
   onToggleMute,
 }) => {
+  const SkyIcon =
+    skyPreset === 'NIGHT' || (skyPreset === 'AUTO' && isNight)
+      ? Moon
+      : skyPreset === 'SUNSET'
+      ? Sunset
+      : skyPreset === 'DAY'
+      ? Sun
+      : Clock;
+
+  const WeatherIcon =
+    weatherPreset === 'RAIN' || isRaining
+      ? CloudRain
+      : weatherPreset === 'BREEZY'
+      ? Wind
+      : CloudSun;
+
   return (
     <div className="absolute inset-0 flex flex-col justify-between p-4 md:p-6 pointer-events-none select-none">
       {/* Top Bar: Vault, Best Stats & Account Controls */}
@@ -51,6 +105,24 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </span>
             </div>
           </div>
+
+          <button
+            onClick={onCycleTimeOfDay}
+            className="hidden md:flex items-center gap-2 bg-slate-950/85 hover:bg-slate-900 border border-sky-500/40 px-3 py-2 rounded-2xl text-xs font-bold text-sky-200 shadow-lg transition cursor-pointer"
+            title="Switch Day / Sunset / Night Cycle (Key: T)"
+          >
+            <SkyIcon size={16} className={isNight ? 'text-indigo-300' : 'text-amber-300'} />
+            <span>{skyTimeLabel}</span>
+          </button>
+
+          <button
+            onClick={onCycleWeather}
+            className="hidden lg:flex items-center gap-2 bg-slate-950/85 hover:bg-slate-900 border border-cyan-500/40 px-3 py-2 rounded-2xl text-xs font-bold text-cyan-200 shadow-lg transition cursor-pointer"
+            title="Switch Weather: Clear / Breezy / Rain (Key: R)"
+          >
+            <WeatherIcon size={16} className={isRaining ? 'text-cyan-300' : 'text-emerald-300'} />
+            <span>{weatherLabel}</span>
+          </button>
 
           {currentUser ? (
             <button
@@ -110,41 +182,55 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       {/* Center Banner: Game Title & Active Explorer Tag */}
       <div className="flex flex-col items-center text-center my-auto pointer-events-none">
-        <div className="inline-block px-3 py-1 bg-amber-500/20 border border-amber-500/40 rounded-full text-amber-300 text-xs font-mono font-bold tracking-widest uppercase mb-2">
-          3D Endless Temple Runner
+        <div className="inline-block px-3 py-1 bg-slate-950/75 border border-sky-400/50 rounded-full text-sky-200 text-xs font-mono font-bold tracking-widest uppercase mb-2">
+          3D Open World &amp; Endless Temple Runner
         </div>
-        <h1 className="text-4xl md:text-6xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 drop-shadow-[0_4px_16px_rgba(245,158,11,0.6)]">
+        <h1 className="text-4xl md:text-6xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-400 to-amber-600 drop-shadow-[0_4px_18px_rgba(15,23,42,0.85)]">
           JUNGLE ESCAPE 3D
         </h1>
-        <p className="text-slate-300 text-sm md:text-base max-w-md mt-2 drop-shadow font-medium">
-          Dodge ancient Aztec stone traps, leap across chasms, slide under ruin beams, and survive the jungle depths.
+        <p className="text-white text-sm md:text-base max-w-lg mt-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)] font-medium">
+          Outrun the Shadow Beast across ancient ruins, or freely explore Sunstone Island&apos;s bridges, beaches, ocean waves, forests, and mountains.
         </p>
 
         {/* Selected Explorer Pill */}
-        <div className="mt-4 flex items-center gap-2 bg-slate-950/85 border border-emerald-500/40 px-4 py-1.5 rounded-full pointer-events-auto">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-          <span className="text-xs text-slate-300">
-            Explorer: <strong className="text-emerald-300">{activeCharacter.name}</strong> ({activeCharacter.perk})
+        <div className="mt-4 flex items-center gap-2.5 bg-slate-950/90 border border-amber-500/50 px-3.5 py-1.5 rounded-full pointer-events-auto shadow-lg">
+          <img
+            src={activeCharacter.avatarUrl || '/assets/aistudio/da75652d-9ded-447b-bd9e-e579de5a9cd4_fb88f14e.png'}
+            alt={activeCharacter.name}
+            className="w-7 h-7 rounded-full object-cover border border-amber-400"
+          />
+          <span className="text-xs text-slate-200">
+            Explorer: <strong className="text-amber-300">{activeCharacter.name}</strong> ({activeCharacter.perk})
           </span>
         </div>
       </div>
 
-      {/* Bottom Control Bar: Big Play Button & Modal Triggers */}
-      <div className="flex flex-col items-center gap-4 w-full max-w-lg mx-auto pointer-events-auto">
-        {/* Main "RUN NOW" CTA */}
-        <button
-          onClick={onStartRun}
-          className="w-full py-4 px-8 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 transition shadow-[0_6px_25px_rgba(245,158,11,0.5)] rounded-2xl flex items-center justify-center gap-3 text-slate-950 font-black text-xl tracking-wider cursor-pointer border-t-2 border-amber-200"
-        >
-          <Play size={24} className="fill-slate-950" />
-          <span>RUN NOW</span>
-        </button>
+      {/* Bottom Control Bar: Dual Mode CTAs & Modal Triggers */}
+      <div className="flex flex-col items-center gap-3.5 w-full max-w-xl mx-auto pointer-events-auto">
+        {/* Primary Action Row: Endless Runner + Open-World Free Explore */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+          <button
+            onClick={onStartRun}
+            className="w-full py-4 px-6 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:from-amber-400 hover:to-amber-500 active:scale-98 transition shadow-[0_6px_25px_rgba(245,158,11,0.5)] rounded-2xl flex items-center justify-center gap-2.5 text-slate-950 font-black text-lg tracking-wider cursor-pointer border-t-2 border-amber-200"
+          >
+            <Play size={22} className="fill-slate-950" />
+            <span>RUN NOW</span>
+          </button>
+
+          <button
+            onClick={onStartExplore}
+            className="w-full py-4 px-6 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 active:scale-98 transition shadow-[0_6px_25px_rgba(16,185,129,0.45)] rounded-2xl flex items-center justify-center gap-2.5 text-slate-950 font-black text-lg tracking-wider cursor-pointer border-t-2 border-emerald-200"
+          >
+            <Compass size={22} />
+            <span>EXPLORE WORLD</span>
+          </button>
+        </div>
 
         {/* Secondary Navigation Row */}
         <div className="grid grid-cols-4 gap-2 w-full">
           <button
             onClick={onOpenCharacters}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
           >
             <Users size={18} className="text-amber-400" />
             <span>Explorers</span>
@@ -152,7 +238,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <button
             onClick={onOpenShop}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
           >
             <ShoppingBag size={18} className="text-amber-400" />
             <span>Upgrades</span>
@@ -160,7 +246,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <button
             onClick={onOpenSettings}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
           >
             <Settings size={18} className="text-amber-400" />
             <span>Settings</span>
@@ -168,7 +254,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <button
             onClick={onOpenDocs}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
           >
             <BookOpen size={18} className="text-emerald-400" />
             <span>Manual</span>
@@ -176,14 +262,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </div>
 
         {/* Keyboard Controls Hint */}
-        <div className="text-[11px] text-slate-400/90 font-mono tracking-wide flex items-center gap-2">
-          <span>⌨️ [A/D] Lanes</span>
+        <div className="text-[11px] text-slate-200 bg-slate-950/70 px-3.5 py-1 rounded-full font-mono tracking-wide flex flex-wrap items-center justify-center gap-2">
+          <span>[A/D] Lanes</span>
           <span>•</span>
-          <span>[W/Up] Jump</span>
+          <span>[W/Space] Jump</span>
           <span>•</span>
-          <span>[S/Down] Slide</span>
+          <span>[S] Slide</span>
           <span>•</span>
-          <span>[Esc] Pause</span>
+          <span>[T] Day/Night</span>
+          <span>•</span>
+          <span>[R] Weather</span>
         </div>
       </div>
     </div>
