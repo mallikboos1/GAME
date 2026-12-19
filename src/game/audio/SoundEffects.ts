@@ -585,6 +585,66 @@ class SoundEffectsService {
       osc.stop(start + 0.3);
     });
   }
+  public playJetBoost() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    // Rising hydro-jet geyser whoosh
+    if (this.noiseBuffer) {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(340, t);
+      filter.frequency.exponentialRampToValueAtTime(1650, t + 0.36);
+      filter.Q.setValueAtTime(1.2, t);
+
+      const nGain = this.ctx.createGain();
+      this.applyCleanEnvelope(nGain, t, 0.015, 0.28, 0.42);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(t, 0.02, 0.44);
+      noise.stop(t + 0.44);
+    }
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(680, t + 0.28);
+    this.applyCleanEnvelope(gain, t, 0.01, 0.2, 0.32);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.34);
+  }
+
+  public playTrainHorn() {
+    this.ensureContext(true);
+    if (!this.ctx || this.ctx.state !== 'running' || !this.sfxGain || this.isMuted) return;
+
+    const t = this.ctx.currentTime;
+    [196, 246.94].forEach((freq) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(680, t);
+      this.applyCleanEnvelope(gain, t, 0.05, 0.08, 0.55);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    });
+  }
 }
 
 export const SoundEffects = new SoundEffectsService();

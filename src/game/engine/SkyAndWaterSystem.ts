@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { TimeOfDayPreset, WeatherType } from '../../types/game';
-import { getCloudTexture, getSoftParticleTexture } from './RealisticTextures';
+import { getSoftParticleTexture } from './RealisticTextures';
 
 interface SkyPalette {
   zenith: THREE.Color;
@@ -130,7 +130,7 @@ export class SkyAndWaterSystem {
   private rainLines!: THREE.LineSegments;
   private rainMat!: THREE.LineBasicMaterial;
   private rainPositions!: Float32Array;
-  private readonly rainCount = 340;
+  private readonly rainCount = 200;
 
   // 0.0 = midnight, 0.25 = sunrise, 0.50 = bright noon, 0.75 = golden sunset, 1.0 = midnight
   private cyclePhase = 0.42; // Start on a gorgeous bright blue morning-day sky!
@@ -290,7 +290,7 @@ export class SkyAndWaterSystem {
     this.group.add(this.moonGroup);
 
     // 4. Twinkling Night Starfield on Upper Sky Hemisphere
-    const starCount = 420;
+    const starCount = 260;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const theta = Math.random() * Math.PI * 2;
@@ -316,44 +316,29 @@ export class SkyAndWaterSystem {
     this.starsPoints.frustumCulled = false;
     this.group.add(this.starsPoints);
 
-    // 5. Moving 3D Volumetric-Style Cumulus Cloud Layer
+    // 5. Moving 3D Cumulus Cloud Layer (opaque low-poly puffs to eliminate transparent sky overdraw)
     this.cloudMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
-      transparent: true,
-      opacity: 0.9,
       fog: true,
     });
-    const puffGeo = new THREE.SphereGeometry(1.0, 10, 8);
-    const cloudSpriteMat = new THREE.SpriteMaterial({
-      map: getCloudTexture(),
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-    });
+    const puffGeo = new THREE.SphereGeometry(1.0, 7, 5);
 
-    const cloudCount = 22;
+    const cloudCount = 12;
     for (let i = 0; i < cloudCount; i++) {
       const cluster = new THREE.Group();
-      const puffCount = 4 + (i % 4);
+      const puffCount = 4;
       for (let p = 0; p < puffCount; p++) {
         const puff = new THREE.Mesh(puffGeo, this.cloudMat);
-        const px = (p - puffCount * 0.5) * 3.4 + Math.sin(i * 1.9 + p) * 1.3;
-        const py = Math.cos(p * 1.1) * 1.1 + (p === Math.floor(puffCount / 2) ? 1.2 : 0);
-        const pz = Math.cos(i * 2.3 + p * 1.7) * 2.2;
-        const sx = 3.2 + ((i + p) % 3) * 1.5;
-        const sy = 1.9 + ((i * 2 + p) % 3) * 0.75;
-        const sz = 2.8 + ((i + p * 2) % 3) * 1.2;
+        const px = (p - puffCount * 0.5) * 3.8 + Math.sin(i * 1.9 + p) * 1.2;
+        const py = Math.cos(p * 1.1) * 1.0 + (p === 2 ? 1.15 : 0);
+        const pz = Math.cos(i * 2.3 + p * 1.7) * 2.0;
+        const sx = 3.6 + ((i + p) % 3) * 1.5;
+        const sy = 1.9 + ((i * 2 + p) % 3) * 0.65;
+        const sz = 3.0 + ((i + p * 2) % 3) * 1.2;
         puff.position.set(px, py, pz);
         puff.scale.set(sx, sy, sz);
         cluster.add(puff);
       }
-
-      // Soft atmospheric cloud under-mist sprite
-      const softHalo = new THREE.Sprite(cloudSpriteMat);
-      softHalo.scale.set(22, 10, 1);
-      softHalo.position.set(0, -0.4, 0);
-      cluster.add(softHalo);
 
       const angle = (i / cloudCount) * Math.PI * 2;
       const radius = 38 + (i % 5) * 26;

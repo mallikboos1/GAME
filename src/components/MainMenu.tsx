@@ -260,19 +260,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <span>Manual</span>
           </button>
         </div>
-
-        {/* Keyboard Controls Hint */}
-        <div className="text-[11px] text-slate-200 bg-slate-950/70 px-3.5 py-1 rounded-full font-mono tracking-wide flex flex-wrap items-center justify-center gap-2">
-          <span>[A/D] Lanes</span>
-          <span>•</span>
-          <span>[W/Space] Jump</span>
-          <span>•</span>
-          <span>[S] Slide</span>
-          <span>•</span>
-          <span>[T] Day/Night</span>
-          <span>•</span>
-          <span>[R] Weather</span>
-        </div>
       </div>
     </div>
   );

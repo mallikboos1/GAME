@@ -1231,10 +1231,11 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   const grassBladeGeo = new THREE.ConeGeometry(0.16, 0.78, 4);
   grassBladeGeo.translate(0, 0.39, 0);
   const grassTuftMat = new THREE.MeshStandardMaterial({ color: 0x4ca33b, roughness: 0.75 });
-  const grassCount = isSoftwareGl ? 140 : 320;
+  const grassCount = isSoftwareGl ? 96 : 180;
   const grassInst = new THREE.InstancedMesh(grassBladeGeo, grassTuftMat, grassCount);
   const grassTransforms: Array<{ x: number; y: number; z: number; rotY: number; scale: number; phase: number }> = [];
   const dummy = new THREE.Object3D();
+  let grassUpdateAccum = 0.05;
 
   let placedGrass = 0;
   for (let i = 0; i < grassCount * 3 && placedGrass < grassCount; i++) {
@@ -1632,20 +1633,24 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
       w.obj.rotation.x = Math.cos(time * 1.35 * windSpeedScale + w.phase) * (w.amp * 0.65) * windStrength;
     }
 
-    // Sway instanced meadow grass gently in the breeze & storm gusts
-    for (let i = 0; i < grassTransforms.length; i++) {
-      const g = grassTransforms[i];
-      dummy.position.set(g.x, g.y, g.z);
-      dummy.rotation.set(
-        Math.cos(time * 2.1 * windSpeedScale + g.phase) * 0.12 * windStrength,
-        g.rotY,
-        Math.sin(time * 2.6 * windSpeedScale + g.phase) * 0.16 * windStrength
-      );
-      dummy.scale.setScalar(g.scale);
-      dummy.updateMatrix();
-      grassInst.setMatrixAt(i, dummy.matrix);
+    // Sway instanced meadow grass gently (throttled to ~22 Hz to avoid per-frame matrix uploads)
+    grassUpdateAccum += dt;
+    if (grassUpdateAccum >= 0.045) {
+      grassUpdateAccum = 0;
+      for (let i = 0; i < grassTransforms.length; i++) {
+        const g = grassTransforms[i];
+        dummy.position.set(g.x, g.y, g.z);
+        dummy.rotation.set(
+          Math.cos(time * 2.1 * windSpeedScale + g.phase) * 0.12 * windStrength,
+          g.rotY,
+          Math.sin(time * 2.6 * windSpeedScale + g.phase) * 0.16 * windStrength
+        );
+        dummy.scale.setScalar(g.scale);
+        dummy.updateMatrix();
+        grassInst.setMatrixAt(i, dummy.matrix);
+      }
+      grassInst.instanceMatrix.needsUpdate = true;
     }
-    grassInst.instanceMatrix.needsUpdate = true;
 
     // 4. Warm Village Windows & Bridge Lanterns Glow Automatically at Night or Rainy Overcast!
     const targetGlow = isNight ? 1.55 : rainIntensity > 0.35 ? 0.75 : 0.12;

@@ -23,6 +23,7 @@ import {
   Wind,
   CloudSun,
   Skull,
+  Users,
 } from 'lucide-react';
 import { ExploreState, TimeOfDayPreset, WeatherType } from '../types/game';
 
@@ -36,6 +37,7 @@ interface ExploreHUDProps {
   onJump: () => void;
   onAttack: (isSpecial?: boolean) => void;
   onBlockChange: (blocking: boolean) => void;
+  onOpenCharacters: () => void;
   onSwitchToRunner: () => void;
   onMainMenu: () => void;
   onInputChange: (
@@ -67,6 +69,7 @@ export const ExploreHUD: React.FC<ExploreHUDProps> = ({
   onJump,
   onAttack,
   onBlockChange,
+  onOpenCharacters,
   onSwitchToRunner,
   onMainMenu,
   onInputChange,
@@ -234,6 +237,16 @@ export const ExploreHUD: React.FC<ExploreHUDProps> = ({
           >
             <Play size={14} className="fill-slate-950" />
             <span className="hidden sm:inline">Run Now</span>
+          </button>
+
+          <button
+            onClick={onOpenCharacters}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex items-center gap-1.5 px-3 py-2 bg-slate-950/85 hover:bg-slate-900 border border-amber-400/45 text-amber-200 rounded-xl text-xs font-bold shadow-lg transition cursor-pointer"
+            title="Change Character"
+          >
+            <Users size={15} className="text-amber-400" />
+            <span className="hidden sm:inline">Hero</span>
           </button>
 
           <button

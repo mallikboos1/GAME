@@ -43,12 +43,12 @@ Use this graph file whenever an update or bugfix is requested. Find the matching
 │   │
 │   ├── components/                          # Decoupled React UI overlays
 │   │   ├── MainMenu.tsx                     # Home screen ("RUN NOW" + "BATTLE WORLD" + Sky/Weather/Shop)
-│   │   ├── HUD.tsx                          # Endless Runner ("RUN NOW") HUD + Route bar + Beast warning
-│   │   ├── ExploreHUD.tsx                   # Battle World ("EXPLORING") HUD: HP, Stamina, Wave, Controls
+│   │   ├── HUD.tsx                          # Endless Runner ("RUN NOW") HUD + 10-Route bar + Hero switcher + Beast warning
+│   │   ├── ExploreHUD.tsx                   # Battle World ("EXPLORING") HUD: HP, Stamina, Wave, Hero switcher, Controls
 │   │   ├── GameOverModal.tsx                # Dual-mode Game Over (Runner Beast/Trap OR Battle Defeat)
-│   │   ├── PauseModal.tsx                   # Runner Pause overlay
+│   │   ├── PauseModal.tsx                   # Runner Pause overlay + Change Character button
 │   │   ├── ShopModal.tsx                    # Power-up upgrades store
-│   │   ├── CharacterSelectModal.tsx         # Character skins & perks selector
+│   │   ├── CharacterSelectModal.tsx         # 6-Character roster skins, initials badges & perks selector
 │   │   ├── SettingsModal.tsx                # Audio volume, mute, swipe sensitivity, reset save
 │   │   ├── AuthModal.tsx                    # Email / GitHub login & cloud save sync UI
 │   │   ├── DocsViewerModal.tsx              # In-app engineering docs viewer
@@ -56,20 +56,20 @@ Use this graph file whenever an update or bugfix is requested. Find the matching
 │   │
 │   └── game/
 │       ├── audio/
-│       │   └── SoundEffects.ts              # Web Audio API procedural SFX & jungle ambient music
+│       │   └── SoundEffects.ts              # Web Audio API procedural SFX (jet boost, train horn, combat) & ambient music
 │       ├── auth/
 │       │   └── AuthService.ts               # Client API calls to /api/auth/* & save sync
 │       ├── data/
-│       │   └── SaveManager.ts               # LocalStorage persistence, upgrades & character catalog
+│       │   └── SaveManager.ts               # LocalStorage persistence, upgrades & 6-character catalog
 │       ├── diagnostics/
 │       │   └── AutoErrorHealer.ts           # Runtime recovery & corrupted state self-healing
 │       ├── tests/
 │       │   └── gameRules.test.ts            # Unit tests for core rules
 │       └── engine/                          # Three.js 3D Engine & World Modules
-│           ├── GameEngine.ts                # Core WebGL loop, mode switcher, Runner + Battle World physics
+│           ├── GameEngine.ts                # Core WebGL loop, mode switcher, 10-Route Runner + Battle World physics
 │           ├── BattleWorldManager.ts        # Battle World enemies AI, HP/Stamina, Sword/Block/Death, Waves
 │           ├── OpenWorldBuilder.ts          # Sunstone Island terrain, ocean, bridges, village, colliders
-│           ├── ProceduralAssets.ts          # 3D Hero, Sword/Slash VFX, Beast, Runner 5-Route track segments
+│           ├── ProceduralAssets.ts          # 3D Hero, Sword/Slash VFX, Beast, 10-Route segments, Dug Jet & Trains
 │           ├── SkyAndWaterSystem.ts         # Day/Sunset/Night sky dome, sun/moon, clouds, wind & rain
 │           └── RealisticTextures.ts         # Procedural canvas textures (sand, grass, stone, bark, water)
 │
@@ -169,12 +169,12 @@ flowchart LR
 | **Battle World Combat, Enemies, HP, Death, Game Over** | `src/game/engine/BattleWorldManager.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/components/ExploreHUD.tsx`<br>`src/components/GameOverModal.tsx`<br>`src/App.tsx`<br>`src/types/game.ts` | `BattleWorldManager`, `ISLAND_ENEMY_SPAWNS`, `hp`, `maxHp`, `playerDead`, `playerDied`, `isBattleDying`, `triggerBattleGameOver`, `performPlayerAttack`, `setBlocking`, `BattleWorldStats`, `BATTLE_DEFEAT` |
 | **3D Player Model, Sword, Slash VFX, Death & Run Animations** | `src/game/engine/ProceduralAssets.ts`<br>`src/game/engine/GameEngine.ts` | `buildCharacterModel`, `CharacterModelInstance`, `animateRun`, `animateLocomotion`, `animateCombatLayer`, `setCombatGearVisible`, `triggerAttackAnim`, `setDead`, `animateDeath`, `buildBeastModel` |
 | **Sunstone Island Environment (Bridges, Ocean, Beach, Village, Collisions)** | `src/game/engine/OpenWorldBuilder.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/game/engine/RealisticTextures.ts` | `buildOpenWorld`, `OpenWorldInstance`, `sampleSurface`, `resolveCollision`, `WalkableDeck`, `SolidCollider`, `WorldInteractable`, `SurfaceType` |
-| **Endless Runner (`RUN NOW`), 5 Routes, Obstacles, Beast Pursuit** | `src/game/engine/GameEngine.ts`<br>`src/game/engine/ProceduralAssets.ts`<br>`src/components/HUD.tsx`<br>`src/types/game.ts` | `startRun`, `updateRunnerGameplay`, `RUNNER_ROUTE_ORDER`, `RUNNER_ROUTE_META`, `SEGMENTS_PER_ROUTE`, `buildTrackSegment`, `buildObstacle`, `updateObstacleCollisions`, `updateBeastPursuit`, `triggerBeastCatch` |
+| **Endless Runner (`RUN NOW`), 10 Routes, Dug Jet, Tunnel, Forks, Trains** | `src/game/engine/GameEngine.ts`<br>`src/game/engine/ProceduralAssets.ts`<br>`src/components/HUD.tsx`<br>`src/types/game.ts` | `startRun`, `updateRunnerGameplay`, `RUNNER_ROUTE_ORDER`, `RUNNER_ROUTE_META`, `SEGMENTS_PER_ROUTE`, `WATER_ROUTE`, `TUNNEL`, `TWO_WAY`, `THREE_WAY`, `TRAIN_ROUTE`, `JET_PAD`, `MOVING_TRAIN`, `buildTrackSegment`, `buildObstacle`, `updateObstacleCollisions`, `updateBeastPursuit`, `triggerBeastCatch` |
 | **Sky, Day/Night Cycle, Clouds, Sunlight, Weather, Rain, Wind** | `src/game/engine/SkyAndWaterSystem.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/components/MainMenu.tsx`<br>`src/components/ExploreHUD.tsx` | `SkyAndWaterSystem`, `TimeOfDayPreset`, `WeatherType`, `cycleTimeOfDayPreset`, `cycleWeatherPreset`, `rainIntensity`, `windStrength`, `isNight` |
 | **Textures & Realistic Materials** | `src/game/engine/RealisticTextures.ts` | `getRoadTextures`, `getGrassTerrainTextures`, `getSandTextures`, `getWaterBumpTexture`, `getBarkTextures`, `getWallTextures`, `getRockTextures`, `getWoodPlankTextures`, `getCloudTexture` |
-| **Audio, SFX, Footsteps, Sword Slash, Music** | `src/game/audio/SoundEffects.ts` | `SoundEffects`, `playJump`, `playSlide`, `playFootstep`, `playSwordSlash`, `playEnemyHit`, `playBlockParry`, `playVictoryWave`, `playBeastRoar`, `playCrash`, `startJungleAmbient` |
+| **Audio, SFX, Jet Boost, Train Horn, Footsteps, Sword Slash, Music** | `src/game/audio/SoundEffects.ts` | `SoundEffects`, `playJump`, `playJetBoost`, `playTrainHorn`, `playSlide`, `playFootstep`, `playSwordSlash`, `playEnemyHit`, `playBlockParry`, `playVictoryWave`, `playBeastRoar`, `playCrash`, `startJungleAmbient` |
 | **Controls (Keyboard, Mouse, Touch D-Pad)** | `src/App.tsx`<br>`src/components/ExploreHUD.tsx`<br>`src/components/HUD.tsx` | `handleKeyDown`, `handleKeyUp`, `handlePointerDown`, `handlePointerMove`, `handlePointerUp`, `handleTouchStart`, `handleTouchEnd`, `setExploreInput`, `triggerExploreAttack` |
-| **Coins, Shop, Upgrades, Characters, Save Data** | `src/game/data/SaveManager.ts`<br>`src/components/ShopModal.tsx`<br>`src/components/CharacterSelectModal.tsx`<br>`src/components/SettingsModal.tsx` | `SaveManager`, `INITIAL_CHARACTERS`, `UPGRADE_CONFIGS`, `addCoins`, `recordRun`, `purchaseUpgrade`, `selectCharacter`, `unlockCharacter` |
+| **Coins, Shop, Upgrades, 6 Characters, In-Game Hero Switcher, Save Data** | `src/game/data/SaveManager.ts`<br>`src/components/ShopModal.tsx`<br>`src/components/CharacterSelectModal.tsx`<br>`src/components/HUD.tsx`<br>`src/components/PauseModal.tsx`<br>`src/components/ExploreHUD.tsx`<br>`src/components/SettingsModal.tsx` | `SaveManager`, `INITIAL_CHARACTERS`, `DEFAULT_UNLOCKED_IDS`, `UPGRADE_CONFIGS`, `setCharacter`, `onOpenCharacters`, `addCoins`, `recordRun`, `purchaseUpgrade`, `selectCharacter`, `unlockCharacter` |
 | **Login, Cloud Save, Server Routes** | `server.ts`<br>`src/game/auth/AuthService.ts`<br>`src/components/AuthModal.tsx` | `AuthService`, `/api/auth`, `syncSaveData`, `mergeCloudSave` |
 | **Crash Recovery & Error Self-Healing** | `src/game/diagnostics/AutoErrorHealer.ts`<br>`src/components/ErrorBoundaryHealer.tsx` | `AutoErrorHealer`, `ErrorBoundaryHealer`, `recoverPlayerToSafeLane` |
 | **Unity 6 C# Reference Scripts** | `Assets/Scripts/**` | `PlayerController.cs`, `TrackManager.cs`, `GameManager.cs`, `SaveManager.cs`, `RuntimeBootstrap.cs` |

@@ -1583,27 +1583,38 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
 }
 
 // -------------------------------------------------------------
-// Procedural Track Segment Builder — 5-Route Endless Sequence
-// Jungle -> Ocean -> Water Bridge -> Mountain -> Forest -> Repeat
+// Procedural Track Segment Builder — 10-Route Endless Sequence
+// Jungle -> Water Route -> Tunnel -> Ocean -> Two-Way -> Water Bridge
+// -> Train Route -> Mountain -> Three-Way -> Forest -> Repeat
 // -------------------------------------------------------------
-export const SEGMENTS_PER_ROUTE = 3;
+export const SEGMENTS_PER_ROUTE = 2;
 export const RUNNER_ROUTE_ORDER: RunnerRouteId[] = [
   'JUNGLE',
+  'WATER_ROUTE',
+  'TUNNEL',
   'OCEAN',
+  'TWO_WAY',
   'WATER_BRIDGE',
+  'TRAIN_ROUTE',
   'MOUNTAIN',
+  'THREE_WAY',
   'FOREST',
 ];
-export const RUNNER_CYCLE_LENGTH = RUNNER_ROUTE_ORDER.length * SEGMENTS_PER_ROUTE; // 15 segments
+export const RUNNER_CYCLE_LENGTH = RUNNER_ROUTE_ORDER.length * SEGMENTS_PER_ROUTE; // 20 segments
 
 export const RUNNER_ROUTE_META: Record<
   RunnerRouteId,
   { routeName: string; nextRouteId: RunnerRouteId; nextRouteName: string }
 > = {
-  JUNGLE: { routeName: 'Jungle Route', nextRouteId: 'OCEAN', nextRouteName: 'Ocean Route' },
-  OCEAN: { routeName: 'Ocean Route', nextRouteId: 'WATER_BRIDGE', nextRouteName: 'Water Bridge' },
-  WATER_BRIDGE: { routeName: 'Water Bridge', nextRouteId: 'MOUNTAIN', nextRouteName: 'Mountain Route' },
-  MOUNTAIN: { routeName: 'Mountain Route', nextRouteId: 'FOREST', nextRouteName: 'Forest Route' },
+  JUNGLE: { routeName: 'Jungle Route', nextRouteId: 'WATER_ROUTE', nextRouteName: 'Water Route' },
+  WATER_ROUTE: { routeName: 'Water Route', nextRouteId: 'TUNNEL', nextRouteName: 'Tunnel Route' },
+  TUNNEL: { routeName: 'Tunnel Route', nextRouteId: 'OCEAN', nextRouteName: 'Ocean Route' },
+  OCEAN: { routeName: 'Ocean Route', nextRouteId: 'TWO_WAY', nextRouteName: 'Two-Way Route' },
+  TWO_WAY: { routeName: 'Two-Way Route', nextRouteId: 'WATER_BRIDGE', nextRouteName: 'Water Bridge' },
+  WATER_BRIDGE: { routeName: 'Water Bridge', nextRouteId: 'TRAIN_ROUTE', nextRouteName: 'Train Route' },
+  TRAIN_ROUTE: { routeName: 'Train Route', nextRouteId: 'MOUNTAIN', nextRouteName: 'Mountain Route' },
+  MOUNTAIN: { routeName: 'Mountain Route', nextRouteId: 'THREE_WAY', nextRouteName: 'Three-Way Route' },
+  THREE_WAY: { routeName: 'Three-Way Route', nextRouteId: 'FOREST', nextRouteName: 'Forest Route' },
   FOREST: { routeName: 'Forest Route', nextRouteId: 'JUNGLE', nextRouteName: 'Jungle Route' },
 };
 
@@ -1787,6 +1798,116 @@ const sharedPineConeMidGeo = new THREE.ConeGeometry(1.65, 3.1, 7);
 const sharedPineConeTopGeo = new THREE.ConeGeometry(1.1, 2.5, 7);
 const sharedOakCrownGeo = new THREE.DodecahedronGeometry(2.1, 1);
 
+// New Route Shared PBR Materials & Geometries (Water Route, Tunnel, Two-Way, Three-Way, Train Route)
+const sharedTunnelConcreteMat = new THREE.MeshStandardMaterial({
+  map: wallTexSet.map,
+  bumpMap: wallTexSet.bumpMap,
+  bumpScale: 0.08,
+  color: 0x475569,
+  roughness: 0.88,
+  metalness: 0.14,
+});
+const sharedTunnelArchMat = new THREE.MeshStandardMaterial({
+  color: 0x1e293b,
+  roughness: 0.52,
+  metalness: 0.58,
+  side: THREE.DoubleSide,
+});
+const sharedTunnelLightMat = new THREE.MeshBasicMaterial({
+  color: 0xfef3c7,
+});
+const sharedHazardMat = new THREE.MeshStandardMaterial({
+  color: 0xf59e0b,
+  emissive: 0xb45309,
+  emissiveIntensity: 0.35,
+  roughness: 0.45,
+  metalness: 0.35,
+});
+const sharedSignalRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+const sharedEmeraldGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+const sharedCyanGlowMat = new THREE.MeshBasicMaterial({
+  color: 0x38bdf8,
+  transparent: true,
+  opacity: 0.82,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const sharedSteelRailMat = new THREE.MeshStandardMaterial({
+  color: 0xcbd5e1,
+  roughness: 0.24,
+  metalness: 0.92,
+});
+const sharedBallastMat = new THREE.MeshStandardMaterial({
+  map: rockTexSet.map,
+  bumpMap: rockTexSet.bumpMap,
+  bumpScale: 0.12,
+  color: 0x57534e,
+  roughness: 0.95,
+  metalness: 0.06,
+});
+const sharedSleeperMat = new THREE.MeshStandardMaterial({
+  map: woodTexSet.map,
+  color: 0x5c3a21,
+  roughness: 0.92,
+});
+const sharedBuoyRedMat = new THREE.MeshStandardMaterial({
+  color: 0xef4444,
+  roughness: 0.4,
+  metalness: 0.25,
+});
+const sharedBuoyWhiteMat = new THREE.MeshStandardMaterial({
+  color: 0xf8fafc,
+  roughness: 0.45,
+  metalness: 0.1,
+});
+const sharedWaterCausewayMat = new THREE.MeshStandardMaterial({
+  map: roadTexSet.map,
+  bumpMap: roadTexSet.bumpMap,
+  bumpScale: 0.05,
+  color: 0x7dd3fc,
+  roughness: 0.28,
+  metalness: 0.22,
+});
+const sharedJetPipeMat = new THREE.MeshStandardMaterial({
+  color: 0x0f172a,
+  roughness: 0.32,
+  metalness: 0.85,
+});
+const sharedTrainBodyMat = new THREE.MeshPhysicalMaterial({
+  color: 0x1d4ed8,
+  roughness: 0.26,
+  metalness: 0.65,
+  clearcoat: 0.8,
+});
+const sharedTrainStripeMat = new THREE.MeshStandardMaterial({
+  color: 0xfacc15,
+  roughness: 0.3,
+  metalness: 0.4,
+  emissive: 0x713f12,
+  emissiveIntensity: 0.25,
+});
+const sharedTrainRoofMat = new THREE.MeshStandardMaterial({
+  color: 0x334155,
+  roughness: 0.48,
+  metalness: 0.7,
+});
+const sharedTrainGlassMat = new THREE.MeshPhysicalMaterial({
+  color: 0x0f172a,
+  emissive: 0x0284c7,
+  emissiveIntensity: 0.22,
+  roughness: 0.08,
+  metalness: 0.9,
+});
+const sharedHeadlightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+const sharedTunnelShellGeo = new THREE.CylinderGeometry(5.65, 5.65, 24.1, 18, 1, true, 0, Math.PI);
+sharedTunnelShellGeo.rotateZ(Math.PI / 2);
+sharedTunnelShellGeo.rotateY(Math.PI / 2);
+const sharedTunnelRibGeo = new THREE.TorusGeometry(5.38, 0.34, 8, 22, Math.PI);
+const sharedDividerPostGeo = new THREE.BoxGeometry(0.46, 0.95, 24.0);
+const sharedSignalLampGeo = new THREE.SphereGeometry(0.18, 10, 10);
+const sharedChevronGeo = new THREE.ConeGeometry(0.32, 0.55, 3);
+sharedChevronGeo.rotateX(Math.PI / 2);
+
 export function buildTrackSegment(
   segmentIndex: number,
   length: number = 24.0,
@@ -1803,6 +1924,7 @@ export function buildTrackSegment(
   const swayingCanopies: Array<{ group: THREE.Group; phase: number }> = [];
   const animatedMists: Array<{ mesh: THREE.Mesh; phase: number }> = [];
   const animatedWaves: Array<{ mesh: THREE.Mesh; baseX: number; phase: number }> = [];
+  const animatedBlinks: Array<{ mesh: THREE.Mesh; phase: number }> = [];
 
   // Continuous seamless height profile across each 3-segment route (0 at entry & exit boundaries!)
   const getDeckY = (localZ: number): number => {
@@ -1929,8 +2051,8 @@ export function buildTrackSegment(
     cliffFloor.position.set(0, -0.55, 0);
     group.add(cliffFloor);
 
-    // Transition hint on Jungle exit segment (variant 2): golden coastal sand approaching
-    if (variantIndex === 2) {
+    // Transition hint on Jungle exit segment: golden coastal sand approaching
+    if (variantIndex === SEGMENTS_PER_ROUTE - 1) {
       const coastalHint = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.28, length * 0.55), sharedSandBeachMat);
       coastalHint.position.set(-14.0, -0.46, length * 0.22);
       group.add(coastalHint);
@@ -1938,7 +2060,7 @@ export function buildTrackSegment(
 
     const curbGeo = new THREE.BoxGeometry(0.85, 0.34, length);
     const curbTrimGeo = new THREE.BoxGeometry(0.32, 0.16, length);
-    const wallHeight = variantIndex === 2 ? 3.2 : 4.3;
+    const wallHeight = variantIndex === SEGMENTS_PER_ROUTE - 1 ? 3.2 : 4.3;
     const wallGeo = new THREE.BoxGeometry(1.3, wallHeight, length);
     const runeStripGeo = new THREE.BoxGeometry(0.14, 0.72, length - 0.1);
 
@@ -2135,8 +2257,8 @@ export function buildTrackSegment(
     coastRock.position.set(7.4, 0.35, -length * 0.08);
     group.add(coastRock);
 
-    // Transition markers on variant 2 leading straight onto the Water Bridge!
-    if (variantIndex === 2) {
+    // Transition markers on last Ocean segment leading straight onto the next route
+    if (variantIndex === SEGMENTS_PER_ROUTE - 1) {
       for (const side of [-1, 1]) {
         const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 1.1), sharedBridgeTowerMat);
         pierCap.position.set(side * 4.6, 0.7, length * 0.44);
@@ -2277,8 +2399,8 @@ export function buildTrackSegment(
       });
     });
 
-    // Transition green grass edge appearing on Mountain Exit (variant 2) heading into Forest
-    if (variantIndex === 2) {
+    // Transition green grass edge appearing on Mountain Exit heading into next route
+    if (variantIndex === SEGMENTS_PER_ROUTE - 1) {
       const forestApron = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.35, length * 0.5), sharedGrassTerrainMat);
       forestApron.position.set(0, -0.38, length * 0.25);
       group.add(forestApron);
@@ -2287,7 +2409,7 @@ export function buildTrackSegment(
     // =========================================================================
     // ROUTE 5: FOREST ROUTE (Dense Woodland Pines & Oaks, Bushes, Mossy Logs)
     // =========================================================================
-  } else {
+  } else if (routeId === 'FOREST') {
     const road = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.42, length), sharedForestTrailMat);
     road.position.y = -0.21;
     road.receiveShadow = true;
@@ -2385,14 +2507,345 @@ export function buildTrackSegment(
       });
     });
 
-    // Forest Exit (variant 2) transitions back into Jungle Temple pillars & vines!
-    if (variantIndex === 2) {
+    // Forest Exit (last segment) transitions back into Jungle Temple pillars & vines!
+    if (variantIndex === SEGMENTS_PER_ROUTE - 1) {
       for (const side of [-1, 1]) {
         const ruinPillar = new THREE.Mesh(buttressGeo, sharedWallMat);
         ruinPillar.position.set(side * 4.9, 2.0, length * 0.4);
         ruinPillar.castShadow = true;
         group.add(ruinPillar);
       }
+    }
+
+    // =========================================================================
+    // ROUTE 6: WATER ROUTE (Flooded Aqua Canal, Pontoons, Buoys & Dug Jet Channel)
+    // =========================================================================
+  } else if (routeId === 'WATER_ROUTE') {
+    // Deep flowing canal sea flanking & running right beneath the translucent aqua causeway
+    const canalWater = new THREE.Mesh(new THREE.PlaneGeometry(110.0, length), sharedRunnerWaterMat);
+    canalWater.rotation.x = -Math.PI / 2;
+    canalWater.position.set(0, -0.34, 0);
+    group.add(canalWater);
+
+    // Three-lane wet aqua causeway deck with shallow glistening water sheen strips between lanes
+    const baseDeck = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.36, length), sharedWaterCausewayMat);
+    baseDeck.position.set(0, -0.18, 0);
+    baseDeck.receiveShadow = true;
+    group.add(baseDeck);
+
+    // Thin glistening running water ribbons flanking the causeway
+    for (const laneEdgeX of [-1.25, 1.25]) {
+      const rippleRibbon = new THREE.Mesh(new THREE.PlaneGeometry(0.32, length), sharedCyanGlowMat);
+      rippleRibbon.rotation.x = -Math.PI / 2;
+      rippleRibbon.position.set(laneEdgeX, 0.015, 0);
+      group.add(rippleRibbon);
+    }
+
+    // Animated Whitewater Foam Waves & Floating Red/White Channel Buoys
+    for (const wz of [-length * 0.34, 0, length * 0.34]) {
+      for (const side of [-1, 1]) {
+        const foam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.2), sharedCoastFoamMat);
+        foam.rotation.x = -Math.PI / 2;
+        foam.position.set(side * 6.8, -0.26, wz);
+        group.add(foam);
+        animatedWaves.push({ mesh: foam, baseX: side * 6.8, phase: wz * 0.4 + side });
+
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 1.85, 8), sharedBridgeTowerMat);
+        piling.position.set(side * 4.55, 0.45, wz);
+        piling.castShadow = true;
+        group.add(piling);
+      }
+    }
+
+    for (const bz of [-length * 0.22, length * 0.22]) {
+      for (const side of [-1, 1]) {
+        const buoyGroup = new THREE.Group();
+        buoyGroup.position.set(side * 8.4, -0.1, bz);
+        const buoyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.7, 10), sharedBuoyRedMat);
+        buoyBase.position.y = 0.25;
+        buoyGroup.add(buoyBase);
+        const buoyStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.22, 10), sharedBuoyWhiteMat);
+        buoyStripe.position.y = 0.58;
+        buoyGroup.add(buoyStripe);
+        const buoyTop = new THREE.Mesh(sharedSignalLampGeo, sharedCyanGlowMat);
+        buoyTop.position.y = 0.92;
+        buoyGroup.add(buoyTop);
+        group.add(buoyGroup);
+        animatedMists.push({ mesh: buoyTop, phase: bz + side });
+      }
+    }
+
+    // Timber Dock Side Curbs & Rope Guardrails
+    const curbGeo = new THREE.BoxGeometry(0.75, 0.28, length);
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(curbGeo, sharedBridgeDeckMat);
+      curb.position.set(side * 4.35, 0.06, 0);
+      curb.receiveShadow = true;
+      group.add(curb);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, length), sharedRopeRailMat);
+      rail.position.set(side * 4.55, 1.05, 0);
+      group.add(rail);
+
+      addLanternOrTorch(side * 4.6, 0.1, 0, side, segmentIndex * 1.4 + side, true);
+    }
+
+    // Distant Coastal Water Arches Overhead framing the Water Route
+    if (variantIndex === 0) {
+      const entryArch = new THREE.Mesh(new THREE.TorusGeometry(5.1, 0.3, 8, 22, Math.PI), sharedBridgeTowerMat);
+      entryArch.position.set(0, 0.2, -length * 0.44);
+      group.add(entryArch);
+    }
+
+    // =========================================================================
+    // ROUTE 7: TUNNEL ROUTE (Vaulted Stone/Steel Tunnel + Strip Lights + Hazard Portals)
+    // =========================================================================
+  } else if (routeId === 'TUNNEL') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.42, length), sharedTunnelConcreteMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    // Recessed drainage curbs + side concrete walkways
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.48, length), sharedWallCapMat);
+      curb.position.set(side * 4.82, 0.14, 0);
+      curb.receiveShadow = true;
+      group.add(curb);
+
+      const safetyLine = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, length), sharedHazardMat);
+      safetyLine.position.set(side * 4.18, 0.03, 0);
+      group.add(safetyLine);
+
+      // Wall utility conduits / pipes
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, length, 8), sharedJetPipeMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(side * 4.75, 2.3, 0);
+      group.add(pipe);
+    }
+
+    // Vaulted Half-Cylinder Tunnel Ceiling Shell
+    const shell = new THREE.Mesh(sharedTunnelShellGeo, sharedTunnelArchMat);
+    shell.position.set(0, 0.1, 0);
+    group.add(shell);
+
+    // Heavy Structural Steel Arch Ribs + Overhead Warm Strip Lights
+    for (const rz of [-length * 0.36, 0, length * 0.36]) {
+      const rib = new THREE.Mesh(sharedTunnelRibGeo, sharedTunnelConcreteMat);
+      rib.position.set(0, 0.12, rz);
+      group.add(rib);
+
+      const ceilingLight = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 3.2), sharedTunnelLightMat);
+      ceilingLight.position.set(0, 5.15, rz);
+      group.add(ceilingLight);
+
+      for (const side of [-1, 1]) {
+        const wallLamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 1.4), sharedTunnelLightMat);
+        wallLamp.position.set(side * 4.55, 3.1, rz);
+        group.add(wallLamp);
+      }
+    }
+
+    // Hazard Chevron Portal Frame on Entry & Exit
+    if (variantIndex === 0 || variantIndex === SEGMENTS_PER_ROUTE - 1) {
+      const pz = variantIndex === 0 ? -length * 0.46 : length * 0.46;
+      const portalBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.7, 0.65), sharedHazardMat);
+      portalBeam.position.set(0, 5.1, pz);
+      group.add(portalBeam);
+    }
+
+    // =========================================================================
+    // ROUTE 8: TWO-WAY ROUTE (Forked Left vs Right Channels with Raised Median)
+    // =========================================================================
+  } else if (routeId === 'TWO_WAY') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.42, length), sharedOceanRoadMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(36.0, 0.34, length), sharedGrassTerrainMat);
+    floor.position.set(0, -0.46, 0);
+    group.add(floor);
+
+    // Outer stone walls & curbs
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.36, length), sharedCurbMat);
+      curb.position.set(side * 4.55, 0.1, 0);
+      curb.receiveShadow = true;
+      group.add(curb);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.25, length), sharedWallMat);
+      rail.position.set(side * 5.0, 0.6, 0);
+      group.add(rail);
+
+      // Glowing lane guide chevrons on Left (+2.5) and Right (-2.5) channels
+      for (const cz of [-length * 0.3, length * 0.25]) {
+        const arrow = new THREE.Mesh(sharedChevronGeo, sharedEmeraldGlowMat);
+        arrow.position.set(side * 2.5, 0.08, cz);
+        group.add(arrow);
+      }
+
+      addLanternOrTorch(side * 4.75, 0.4, 0, side, segmentIndex + side, true);
+    }
+
+    // Raised Center Median Divider Wall splitting the road clearly into Two Ways (Left / Right)
+    const medianLen = variantIndex === 0 ? length * 0.52 : length * 0.88;
+    const medianZ = variantIndex === 0 ? length * 0.22 : 0;
+    const median = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, medianLen), sharedWallCapMat);
+    median.position.set(0, 0.32, medianZ);
+    median.castShadow = true;
+    median.receiveShadow = true;
+    group.add(median);
+
+    const medianStripe = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.14, medianLen - 0.1), sharedHazardMat);
+    medianStripe.position.set(0, 0.68, medianZ);
+    group.add(medianStripe);
+
+    // Overhead Fork Split Gantry Signage at Entry
+    if (variantIndex === 0) {
+      for (const side of [-1, 1]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), sharedTunnelConcreteMat);
+        col.position.set(side * 4.85, 2.5, -length * 0.22);
+        group.add(col);
+      }
+      const gantryBeam = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.62, 0.55), sharedTunnelConcreteMat);
+      gantryBeam.position.set(0, 4.95, -length * 0.22);
+      group.add(gantryBeam);
+
+      for (const dir of [-1, 1]) {
+        const signGlow = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.32, 0.62), sharedEmeraldGlowMat);
+        signGlow.position.set(dir * 2.5, 4.95, -length * 0.22);
+        group.add(signGlow);
+      }
+    }
+
+    // =========================================================================
+    // ROUTE 9: THREE-WAY ROUTE (Grand Triple-Corridor Colonnade Channels)
+    // =========================================================================
+  } else if (routeId === 'THREE_WAY') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.42, length), sharedRoadMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(38.0, 0.32, length), sharedCurbMat);
+    plazaFloor.position.set(0, -0.46, 0);
+    group.add(plazaFloor);
+
+    // Low channel separator curbs between Left / Center / Right tracks (±1.25m)
+    for (const divX of [-1.25, 1.25]) {
+      const divider = new THREE.Mesh(sharedDividerPostGeo, sharedHazardMat);
+      divider.scale.set(0.55, 0.34, 0.96);
+      divider.position.set(divX, 0.14, 0);
+      divider.receiveShadow = true;
+      group.add(divider);
+    }
+
+    // Directional glowing beacons for all 3 lanes
+    for (const laneX of [-2.5, 0, 2.5]) {
+      const arrow = new THREE.Mesh(sharedChevronGeo, laneX === 0 ? sharedCyanGlowMat : sharedEmeraldGlowMat);
+      arrow.position.set(laneX, 0.08, -length * 0.28);
+      group.add(arrow);
+    }
+
+    // Outer Grand Temple Colonnade Pillars & Triple-Arch Gantry
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, length), sharedWallCapMat);
+      curb.position.set(side * 4.65, 0.12, 0);
+      group.add(curb);
+
+      for (const pz of [-length * 0.35, 0, length * 0.35]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.2, 0.7), sharedPillarMat);
+        pillar.position.set(side * 4.85, 2.4, pz);
+        pillar.castShadow = true;
+        group.add(pillar);
+      }
+
+      addLanternOrTorch(side * 4.55, 0.2, length * 0.18, side, segmentIndex * 2.1 + side, true);
+    }
+
+    if (variantIndex === 0) {
+      const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.75, 0.8), sharedWallCapMat);
+      headerBeam.position.set(0, 5.0, -length * 0.35);
+      group.add(headerBeam);
+
+      for (const laneX of [-2.5, 0, 2.5]) {
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 0.9), sharedCyanGlowMat);
+        beacon.position.set(laneX, 5.0, -length * 0.35);
+        group.add(beacon);
+      }
+    }
+
+    // =========================================================================
+    // ROUTE 10: TRAIN ROUTE (3 Parallel Railway Tracks, Sleepers, Catenary & Signals)
+    // =========================================================================
+  } else if (routeId === 'TRAIN_ROUTE') {
+    // Crushed gravel ballast rail bed
+    const ballast = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.42, length), sharedBallastMat);
+    ballast.position.set(0, -0.21, 0);
+    ballast.receiveShadow = true;
+    group.add(ballast);
+
+    const railSurround = new THREE.Mesh(new THREE.BoxGeometry(40.0, 0.34, length), sharedGrassTerrainMat);
+    railSurround.position.set(0, -0.46, 0);
+    group.add(railSurround);
+
+    // 3 Parallel Railway Tracks at laneToWorldX(-1 | 0 | 1) -> (+2.5, 0, -2.5)
+    // Use a single InstancedMesh for all 48 sleepers (1 draw call instead of 48!)
+    const sleeperGeo = new THREE.BoxGeometry(1.9, 0.08, 0.26);
+    const railGeo = new THREE.BoxGeometry(0.1, 0.12, length);
+    const sleeperPositionsZ: number[] = [];
+    for (let sz = -length * 0.45; sz <= length * 0.45; sz += 1.5) {
+      sleeperPositionsZ.push(sz);
+    }
+    const sleeperInst = new THREE.InstancedMesh(
+      sleeperGeo,
+      sharedSleeperMat,
+      3 * sleeperPositionsZ.length
+    );
+    const sleeperDummy = new THREE.Object3D();
+    let sleeperIdx = 0;
+    for (const trackX of [-2.5, 0, 2.5]) {
+      for (const rx of [-0.66, 0.66]) {
+        const steelRail = new THREE.Mesh(railGeo, sharedSteelRailMat);
+        steelRail.position.set(trackX + rx, 0.06, 0);
+        group.add(steelRail);
+      }
+      for (const sz of sleeperPositionsZ) {
+        sleeperDummy.position.set(trackX, 0.02, sz);
+        sleeperDummy.updateMatrix();
+        sleeperInst.setMatrixAt(sleeperIdx++, sleeperDummy.matrix);
+      }
+    }
+    sleeperInst.instanceMatrix.needsUpdate = true;
+    group.add(sleeperInst);
+
+    // Safety yellow curbs & overhead railway catenary steel gantries
+    for (const side of [-1, 1]) {
+      const safetyCurb = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.32, length), sharedHazardMat);
+      safetyCurb.position.set(side * 4.65, 0.08, 0);
+      group.add(safetyCurb);
+
+      const fence = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.35, length), sharedTunnelConcreteMat);
+      fence.position.set(side * 5.2, 0.62, 0);
+      group.add(fence);
+    }
+
+    for (const gz of [-length * 0.32, length * 0.32]) {
+      for (const side of [-1, 1]) {
+        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.2, 0.32), sharedTunnelConcreteMat);
+        mast.position.set(side * 5.05, 3.0, gz);
+        group.add(mast);
+
+        // Blinking Red Railway Crossing Signal Lamp
+        const signalLamp = new THREE.Mesh(sharedSignalLampGeo, sharedSignalRedMat);
+        signalLamp.position.set(side * 4.55, 2.55, gz);
+        group.add(signalLamp);
+        animatedBlinks.push({ mesh: signalLamp, phase: gz + side * 2.0 });
+      }
+      const crossArm = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.24, 0.24), sharedTunnelConcreteMat);
+      crossArm.position.set(0, 5.95, gz);
+      group.add(crossArm);
     }
   }
 
@@ -2431,6 +2884,11 @@ export function buildTrackSegment(
       w.mesh.position.x = w.baseX + Math.sin(time * 2.1 + w.phase) * 0.95;
       w.mesh.scale.set(1.0 + Math.sin(time * 2.8 + w.phase) * 0.16, 1.0, 1.0);
     }
+
+    for (let i = 0; i < animatedBlinks.length; i++) {
+      const b = animatedBlinks[i];
+      b.mesh.visible = Math.sin(time * 7.5 + b.phase) > 0;
+    }
   };
 
   return {
@@ -2451,13 +2909,22 @@ export function buildTrackSegment(
 // -------------------------------------------------------------
 // Obstacle Instances & Procedural Generators
 // -------------------------------------------------------------
-export type ObstacleType = 'HURDLE_LOW' | 'ARCH_HIGH' | 'TOTEM_LANE' | 'BOULDER_LANE' | 'GAP_LANE';
+export type ObstacleType =
+  | 'HURDLE_LOW'
+  | 'ARCH_HIGH'
+  | 'TOTEM_LANE'
+  | 'BOULDER_LANE'
+  | 'GAP_LANE'
+  | 'JET_PAD'
+  | 'MOVING_TRAIN';
 
 export interface ObstacleInstance {
   type: ObstacleType;
   group: THREE.Group;
   lane: -1 | 0 | 1;
   passed: boolean;
+  speed?: number;
+  halfLength?: number;
 }
 
 export function laneToWorldX(lane: -1 | 0 | 1): number {
@@ -2485,6 +2952,25 @@ const sharedGapBorderMat = new THREE.MeshStandardMaterial({
   polygonOffsetUnits: -2,
 });
 const sharedGapPostGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.62, 6);
+
+// Shared geometries for JET_PAD (Dug Jet) & MOVING_TRAIN to prevent GPU buffer leaks
+const sharedJetOuterRimGeo = new THREE.CylinderGeometry(1.08, 1.18, 0.14, 14);
+const sharedJetInnerPitGeo = new THREE.CylinderGeometry(0.84, 0.72, 0.18, 12);
+const sharedJetGlowRingGeo = new THREE.TorusGeometry(0.86, 0.08, 6, 16);
+const sharedJetPlumeGeo = new THREE.ConeGeometry(0.62, 1.65, 10, 1, true);
+const sharedJetRingUpGeo = new THREE.TorusGeometry(0.48, 0.05, 6, 14);
+
+const sharedTrainChassisGeo = new THREE.BoxGeometry(1.92, 0.36, 7.6);
+const sharedTrainBodyGeo = new THREE.BoxGeometry(1.88, 2.05, 7.2);
+const sharedTrainNoseGeo = new THREE.BoxGeometry(1.78, 1.48, 0.72);
+const sharedTrainStripeGeo = new THREE.BoxGeometry(1.92, 0.24, 7.35);
+const sharedTrainWindshieldGeo = new THREE.BoxGeometry(1.56, 0.62, 0.12);
+const sharedTrainRoofGeo = new THREE.BoxGeometry(1.76, 0.26, 7.05);
+const sharedTrainAcPodGeo = new THREE.BoxGeometry(1.1, 0.22, 1.2);
+const sharedTrainHeadlightGeo = new THREE.SphereGeometry(0.16, 8, 8);
+const sharedTrainWheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.18, 8);
+sharedTrainWheelGeo.rotateZ(Math.PI / 2);
+const sharedTrainSideWinGeo = new THREE.BoxGeometry(0.06, 0.55, 0.95);
 
 export function buildObstacle(
   type: ObstacleType,
@@ -2549,12 +3035,10 @@ export function buildObstacle(
 
     const frontEdge = new THREE.Mesh(sharedGapBorderGeo, sharedGapBorderMat);
     frontEdge.position.set(0, 0.08, -1.08);
-    frontEdge.castShadow = true;
     group.add(frontEdge);
 
     const backEdge = new THREE.Mesh(sharedGapBorderGeo, sharedGapBorderMat);
     backEdge.position.set(0, 0.08, 1.08);
-    backEdge.castShadow = true;
     group.add(backEdge);
 
     for (const px of [-1.05, 1.05]) {
@@ -2570,7 +3054,6 @@ export function buildObstacle(
       : sharedTotemMat;
     const base = new THREE.Mesh(sharedTotemBaseGeo, totemMat);
     base.position.y = 0.25;
-    base.castShadow = true;
     group.add(base);
 
     const idol = new THREE.Mesh(sharedTotemIdolGeo, totemMat);
@@ -2585,6 +3068,85 @@ export function buildObstacle(
     const rightEye = new THREE.Mesh(sharedEyeGeo, sharedEyeMat);
     rightEye.position.set(0.3, 1.6, 0.46);
     group.add(rightEye);
+  } else if (type === 'JET_PAD') {
+    // Dug Jet / Hydro-Jet Geyser Jump Pad recessed into the deck (shared geometries)
+    const outerRim = new THREE.Mesh(sharedJetOuterRimGeo, sharedJetPipeMat);
+    outerRim.position.y = 0.05;
+    group.add(outerRim);
+
+    const innerPit = new THREE.Mesh(sharedJetInnerPitGeo, sharedRunnerWaterMat);
+    innerPit.position.y = 0.04;
+    group.add(innerPit);
+
+    const glowRing = new THREE.Mesh(sharedJetGlowRingGeo, sharedCyanGlowMat);
+    glowRing.rotation.x = Math.PI / 2;
+    glowRing.position.y = 0.14;
+    group.add(glowRing);
+
+    const jetPlume = new THREE.Mesh(sharedJetPlumeGeo, sharedCyanGlowMat);
+    jetPlume.rotation.x = Math.PI;
+    jetPlume.position.y = 0.92;
+    group.add(jetPlume);
+
+    const jetRingUp = new THREE.Mesh(sharedJetRingUpGeo, sharedCoastFoamMat);
+    jetRingUp.rotation.x = Math.PI / 2;
+    jetRingUp.position.y = 0.55;
+    group.add(jetRingUp);
+  } else if (type === 'MOVING_TRAIN') {
+    // Composite Multi-Part 3D Express Train (shared geometries, single body casts shadow)
+    const chassis = new THREE.Mesh(sharedTrainChassisGeo, sharedTunnelConcreteMat);
+    chassis.position.y = 0.44;
+    group.add(chassis);
+
+    const body = new THREE.Mesh(sharedTrainBodyGeo, sharedTrainBodyMat);
+    body.position.set(0, 1.58, 0.12);
+    body.castShadow = true;
+    group.add(body);
+
+    const nose = new THREE.Mesh(sharedTrainNoseGeo, sharedTrainBodyMat);
+    nose.position.set(0, 1.32, -3.55);
+    nose.rotation.x = 0.18;
+    group.add(nose);
+
+    const stripe = new THREE.Mesh(sharedTrainStripeGeo, sharedTrainStripeMat);
+    stripe.position.set(0, 1.15, 0.08);
+    group.add(stripe);
+
+    const windshield = new THREE.Mesh(sharedTrainWindshieldGeo, sharedTrainGlassMat);
+    windshield.position.set(0, 2.02, -3.49);
+    group.add(windshield);
+
+    const roof = new THREE.Mesh(sharedTrainRoofGeo, sharedTrainRoofMat);
+    roof.position.set(0, 2.72, 0.15);
+    group.add(roof);
+
+    for (const acZ of [-1.6, 1.6]) {
+      const acPod = new THREE.Mesh(sharedTrainAcPodGeo, sharedSteelRailMat);
+      acPod.position.set(0, 2.94, acZ);
+      group.add(acPod);
+    }
+
+    for (const hx of [-0.56, 0.56]) {
+      const lamp = new THREE.Mesh(sharedTrainHeadlightGeo, sharedHeadlightMat);
+      lamp.position.set(hx, 0.92, -3.86);
+      group.add(lamp);
+    }
+
+    for (const wz of [-2.6, -1.5, 1.5, 2.6]) {
+      for (const wx of [-0.88, 0.88]) {
+        const wheel = new THREE.Mesh(sharedTrainWheelGeo, sharedSteelRailMat);
+        wheel.position.set(wx, 0.3, wz);
+        group.add(wheel);
+      }
+    }
+
+    for (const wz of [-1.9, -0.4, 1.1, 2.5]) {
+      for (const wx of [-0.96, 0.96]) {
+        const win = new THREE.Mesh(sharedTrainSideWinGeo, sharedTrainGlassMat);
+        win.position.set(wx, 1.88, wz);
+        group.add(win);
+      }
+    }
   } else {
     const boulder = new THREE.Mesh(sharedBoulderGeo, isMountain ? sharedMountainRockMat : sharedBoulderMat);
     boulder.position.y = 0.85;
@@ -2598,6 +3160,8 @@ export function buildObstacle(
     group,
     lane,
     passed: false,
+    speed: type === 'MOVING_TRAIN' ? 7.5 : 0,
+    halfLength: type === 'MOVING_TRAIN' ? 3.85 : 1.05,
   };
 }
 
@@ -2630,19 +3194,19 @@ export function buildCoin(lane: -1 | 0 | 1, y: number, z: number): CoinInstance 
   const mesh = new THREE.Mesh(coinGeo, coinMaterial);
   group.add(mesh);
 
-  const update = (time: number) => {
-    mesh.rotation.y = time * 4.5;
-    mesh.position.y = Math.sin(time * 3 + z) * 0.08;
-  };
-
-  return {
+  const instance: CoinInstance = {
     group,
     collected: false,
     baseY: y,
     lane,
     z,
-    update,
+    update: (time: number) => {
+      mesh.rotation.y = time * 4.5;
+      mesh.position.y = Math.sin(time * 3 + instance.z) * 0.08;
+    },
   };
+
+  return instance;
 }
 
 // -------------------------------------------------------------
@@ -2654,6 +3218,7 @@ export interface PowerUpInstance {
   collected: boolean;
   lane: -1 | 0 | 1;
   z: number;
+  baseY: number;
   update: (time: number) => void;
 }
 
@@ -2733,27 +3298,27 @@ export function buildPowerUp(
     ringMat = boostRingMat;
   }
 
-  iconMesh.castShadow = true;
   group.add(iconMesh);
 
   const ring = new THREE.Mesh(relicRingGeo, ringMat);
   ring.rotation.x = Math.PI / 2;
   group.add(ring);
 
-  const update = (time: number) => {
-    group.rotation.y = time * 3.0;
-    group.position.y = baseY + Math.sin(time * 3.5) * 0.15;
-    ring.rotation.z = time * 2;
-  };
-
-  return {
+  const instance: PowerUpInstance = {
     type,
     group,
     collected: false,
     lane,
     z,
-    update,
+    baseY,
+    update: (time: number) => {
+      group.rotation.y = time * 3.0;
+      group.position.y = instance.baseY + Math.sin(time * 3.5) * 0.15;
+      ring.rotation.z = time * 2;
+    },
   };
+
+  return instance;
 }
 
 // -------------------------------------------------------------

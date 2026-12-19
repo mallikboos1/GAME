@@ -75,7 +75,14 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <span className="text-2xl drop-shadow">🤠</span>
+                      <span className="text-base font-black text-white drop-shadow tracking-wider">
+                        {char.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </span>
                     )}
                     {isSelected && (
                       <div className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-amber-400 text-slate-950 rounded-full flex items-center justify-center shadow">
@@ -95,9 +102,12 @@ export const CharacterSelectModal: React.FC<CharacterSelectModalProps> = ({
                       <span>{char.perk}</span>
                     </p>
 
-                    <div className="flex gap-4 mt-2 text-[11px] text-slate-400 font-mono">
+                    <div className="flex flex-wrap gap-3 mt-2 text-[11px] text-slate-400 font-mono">
                       <span>Speed: {Math.round(char.speedMultiplier * 100)}%</span>
-                      <span>Coin Bonus: {Math.round(char.coinMultiplier * 100)}%</span>
+                      <span>Coins: {Math.round(char.coinMultiplier * 100)}%</span>
+                      {char.shieldBonusSec > 0 && (
+                        <span className="text-sky-300">Shield: +{char.shieldBonusSec}s</span>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -118,7 +118,17 @@ export interface BeastState {
   statusMessage: string | null;
 }
 
-export type RunnerRouteId = 'JUNGLE' | 'OCEAN' | 'WATER_BRIDGE' | 'MOUNTAIN' | 'FOREST';
+export type RunnerRouteId =
+  | 'JUNGLE'
+  | 'WATER_ROUTE'
+  | 'TUNNEL'
+  | 'OCEAN'
+  | 'TWO_WAY'
+  | 'WATER_BRIDGE'
+  | 'TRAIN_ROUTE'
+  | 'MOUNTAIN'
+  | 'THREE_WAY'
+  | 'FOREST';
 
 export interface RunnerRouteInfo {
   routeId: RunnerRouteId;

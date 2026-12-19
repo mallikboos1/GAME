@@ -29,8 +29,11 @@ import {
   buildPowerUp,
   buildTrackSegment,
   CharacterModelInstance,
+  CoinInstance,
   laneToWorldX,
+  ObstacleInstance,
   ObstacleType,
+  PowerUpInstance,
   RUNNER_CYCLE_LENGTH,
   RUNNER_ROUTE_META,
   SEGMENTS_PER_ROUTE,
@@ -73,7 +76,8 @@ export class GameEngine {
   private hemiLight!: THREE.HemisphereLight;
   private torchFillLight!: THREE.PointLight;
   private ambientParticles: THREE.Points | null = null;
-  private particleCount = 120;
+  private particleCount = 64;
+  private particleUploadAccum = 0;
   private cameraShakeTimer = 0;
   private isSoftwareGl = false;
 
@@ -150,6 +154,9 @@ export class GameEngine {
   private readonly totalSegments: number = 6;
   private runnerSegmentPool: TrackSegmentInstance[] = [];
   private segments: TrackSegmentInstance[] = [];
+  private coinPool: CoinInstance[] = [];
+  private obstaclePool: Map<string, ObstacleInstance[]> = new Map();
+  private powerUpPool: Map<PowerUpType, PowerUpInstance[]> = new Map();
   private furthestZ: number = 0;
   private nextSpawnSegIndex: number = 0;
   private currentRouteId: RunnerRouteId = 'JUNGLE';
@@ -255,7 +262,7 @@ export class GameEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(this.container.clientWidth || 800, this.container.clientHeight || 600);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -285,16 +292,17 @@ export class GameEngine {
     this.dirLight = new THREE.DirectionalLight(0xfff9e6, 2.85);
     this.dirLight.position.set(18, 34, 14);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.width = this.isSoftwareGl ? 512 : 1024;
-    this.dirLight.shadow.mapSize.height = this.isSoftwareGl ? 512 : 1024;
+    const shadowSize = this.isSoftwareGl ? 512 : 768;
+    this.dirLight.shadow.mapSize.width = shadowSize;
+    this.dirLight.shadow.mapSize.height = shadowSize;
     this.dirLight.shadow.camera.near = 0.5;
-    this.dirLight.shadow.camera.far = 96;
-    this.dirLight.shadow.camera.left = -22;
-    this.dirLight.shadow.camera.right = 22;
-    this.dirLight.shadow.camera.top = 24;
-    this.dirLight.shadow.camera.bottom = -20;
-    this.dirLight.shadow.bias = -0.0005;
-    this.dirLight.shadow.normalBias = 0.03;
+    this.dirLight.shadow.camera.far = 68;
+    this.dirLight.shadow.camera.left = -16;
+    this.dirLight.shadow.camera.right = 16;
+    this.dirLight.shadow.camera.top = 18;
+    this.dirLight.shadow.camera.bottom = -16;
+    this.dirLight.shadow.bias = -0.0006;
+    this.dirLight.shadow.normalBias = 0.035;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
@@ -376,7 +384,11 @@ export class GameEngine {
         arr[i3 + 2] = minZ + Math.random() * 5.0;
       }
     }
-    posAttr.needsUpdate = true;
+    this.particleUploadAccum += dt;
+    if (this.particleUploadAccum >= 0.033) {
+      this.particleUploadAccum = 0;
+      posAttr.needsUpdate = true;
+    }
   }
 
   private onWindowResize = () => {
@@ -396,18 +408,89 @@ export class GameEngine {
     this.exploreWorldGroup.add(this.battleWorld.group);
   }
 
-  private clearSegmentDynamicItems(seg: TrackSegmentInstance) {
-    for (const obs of seg.obstacles) {
-      seg.group.remove(obs.group);
+  private acquireObstacle(type: ObstacleType, lane: -1 | 0 | 1, zPos: number, routeId: RunnerRouteId): ObstacleInstance {
+    const key = `${type}_${routeId}`;
+    let bucket = this.obstaclePool.get(key);
+    if (!bucket) {
+      bucket = [];
+      this.obstaclePool.set(key, bucket);
     }
-    for (const c of seg.coins) {
+    let obs = bucket.pop();
+    if (!obs) {
+      obs = buildObstacle(type, lane, zPos, routeId);
+      obs.group.userData.poolKey = key;
+    } else {
+      obs.lane = lane;
+      obs.passed = false;
+      obs.group.position.set(laneToWorldX(lane), 0, zPos);
+      obs.group.rotation.set(0, 0, 0);
+    }
+    return obs;
+  }
+
+  private acquireCoin(lane: -1 | 0 | 1, y: number, z: number): CoinInstance {
+    let coin = this.coinPool.pop();
+    if (!coin) {
+      coin = buildCoin(lane, y, z);
+    } else {
+      coin.collected = false;
+      coin.lane = lane;
+      coin.baseY = y;
+      coin.z = z;
+      coin.group.position.set(laneToWorldX(lane), y, z);
+    }
+    return coin;
+  }
+
+  private acquirePowerUp(type: PowerUpType, lane: -1 | 0 | 1, z: number, baseY: number): PowerUpInstance {
+    let bucket = this.powerUpPool.get(type);
+    if (!bucket) {
+      bucket = [];
+      this.powerUpPool.set(type, bucket);
+    }
+    let pUp = bucket.pop();
+    if (!pUp) {
+      pUp = buildPowerUp(type, lane, z, baseY);
+    } else {
+      pUp.collected = false;
+      pUp.lane = lane;
+      pUp.z = z;
+      pUp.baseY = baseY;
+      pUp.group.position.set(laneToWorldX(lane), baseY, z);
+    }
+    return pUp;
+  }
+
+  private clearSegmentDynamicItems(seg: TrackSegmentInstance) {
+    for (let i = 0; i < seg.obstacles.length; i++) {
+      const obs = seg.obstacles[i];
+      seg.group.remove(obs.group);
+      const key = (obs.group.userData.poolKey as string) || '';
+      if (key) {
+        let bucket = this.obstaclePool.get(key);
+        if (!bucket) {
+          bucket = [];
+          this.obstaclePool.set(key, bucket);
+        }
+        bucket.push(obs);
+      }
+    }
+    for (let i = 0; i < seg.coins.length; i++) {
+      const c = seg.coins[i];
       seg.group.remove(c.group);
+      this.coinPool.push(c);
     }
     if (seg.powerUp) {
       seg.group.remove(seg.powerUp.group);
+      let bucket = this.powerUpPool.get(seg.powerUp.type);
+      if (!bucket) {
+        bucket = [];
+        this.powerUpPool.set(seg.powerUp.type, bucket);
+      }
+      bucket.push(seg.powerUp);
     }
-    seg.obstacles = [];
-    seg.coins = [];
+    seg.obstacles.length = 0;
+    seg.coins.length = 0;
     seg.powerUp = null;
   }
 
@@ -497,8 +580,13 @@ export class GameEngine {
       this.routeBannerMessage =
         this.currentRouteId === 'WATER_BRIDGE'
           ? 'CROSSING WATER BRIDGE'
+          : this.currentRouteId === 'TRAIN_ROUTE'
+          ? 'WATCH FOR TRAINS!'
           : `ENTERING ${meta.routeName.toUpperCase()}`;
       this.routeBannerTimer = 2.6;
+      if (this.currentRouteId === 'TRAIN_ROUTE') {
+        SoundEffects.playTrainHorn();
+      }
       force = true;
     }
 
@@ -528,6 +616,28 @@ export class GameEngine {
 
   private pickRouteObstacleType(routeId: RunnerRouteId, allowGap: boolean): ObstacleType {
     const r = Math.random();
+    if (routeId === 'WATER_ROUTE') {
+      if (r < 0.34) return 'HURDLE_LOW';
+      if (allowGap && r < 0.6) return 'GAP_LANE';
+      if (r < 0.82) return 'ARCH_HIGH';
+      return 'TOTEM_LANE';
+    }
+    if (routeId === 'TUNNEL') {
+      if (r < 0.38) return 'ARCH_HIGH';
+      if (r < 0.68) return 'HURDLE_LOW';
+      if (r < 0.85) return 'TOTEM_LANE';
+      return 'BOULDER_LANE';
+    }
+    if (routeId === 'TWO_WAY' || routeId === 'THREE_WAY') {
+      if (r < 0.36) return 'HURDLE_LOW';
+      if (r < 0.68) return 'ARCH_HIGH';
+      return 'BOULDER_LANE';
+    }
+    if (routeId === 'TRAIN_ROUTE') {
+      if (r < 0.55) return 'MOVING_TRAIN';
+      if (r < 0.8) return 'HURDLE_LOW';
+      return 'ARCH_HIGH';
+    }
     if (routeId === 'WATER_BRIDGE') {
       if (allowGap && r < 0.36) return 'GAP_LANE';
       if (r < 0.62) return 'HURDLE_LOW';
@@ -566,16 +676,117 @@ export class GameEngine {
 
     const alignObstacleToSlope = (obsGroup: THREE.Group, type: ObstacleType, localZ: number) => {
       obsGroup.position.y = seg.getDeckY(localZ);
-      if (type === 'GAP_LANE' || type === 'HURDLE_LOW' || type === 'ARCH_HIGH') {
+      if (type === 'GAP_LANE' || type === 'HURDLE_LOW' || type === 'ARCH_HIGH' || type === 'JET_PAD') {
         obsGroup.rotation.x = seg.getDeckPitch(localZ);
       }
     };
 
-    if (pattern < 0.48) {
+    // Dedicated TRAIN_ROUTE Pattern: Rolling 3D Express Trains + Guaranteed Safe Track
+    if (seg.routeId === 'TRAIN_ROUTE') {
+      const safeLane = lanes[Math.floor(Math.random() * lanes.length)];
+      safePickupLane = safeLane;
+      const busyLanes = lanes.filter((l) => l !== safeLane);
+      const trainLane = busyLanes[Math.floor(Math.random() * busyLanes.length)];
+
+      const trainObs = this.acquireObstacle('MOVING_TRAIN', trainLane, 7.5, 'TRAIN_ROUTE');
+      alignObstacleToSlope(trainObs.group, 'MOVING_TRAIN', 7.5);
+      seg.group.add(trainObs.group);
+      seg.obstacles.push(trainObs);
+
+      // Optional secondary barrier or second train offset on the other non-safe track
+      if (seg.variantIndex === 1 && busyLanes.length > 1) {
+        const otherLane = busyLanes.find((l) => l !== trainLane)!;
+        const secObs = this.acquireObstacle('HURDLE_LOW', otherLane, -5.0, 'TRAIN_ROUTE');
+        alignObstacleToSlope(secObs.group, 'HURDLE_LOW', -5.0);
+        seg.group.add(secObs.group);
+        seg.obstacles.push(secObs);
+      }
+
+      for (let c = -7; c <= 7; c += 3.5) {
+        const coin = this.acquireCoin(safeLane, seg.getDeckY(c) + 0.72, c);
+        seg.group.add(coin.group);
+        seg.coins.push(coin);
+      }
+    } else if (seg.routeId === 'TWO_WAY') {
+      // Dedicated TWO_WAY Fork Pattern: Left vs Right channels cleanly around center median
+      const sideLanes: Array<-1 | 1> = [-1, 1];
+      const safeSide = sideLanes[Math.floor(Math.random() * sideLanes.length)];
+      const blockedSide = (safeSide * -1) as -1 | 1;
+      safePickupLane = safeSide;
+
+      const obsType = this.pickRouteObstacleType('TWO_WAY', false);
+      const obs = this.acquireObstacle(obsType, blockedSide, 2.5, 'TWO_WAY');
+      alignObstacleToSlope(obs.group, obsType, 2.5);
+      seg.group.add(obs.group);
+      seg.obstacles.push(obs);
+
+      const safeHurdle = this.acquireObstacle('HURDLE_LOW', safeSide, -4.5, 'TWO_WAY');
+      alignObstacleToSlope(safeHurdle.group, 'HURDLE_LOW', -4.5);
+      seg.group.add(safeHurdle.group);
+      seg.obstacles.push(safeHurdle);
+
+      for (let c = -6; c <= 6; c += 3) {
+        const coin = this.acquireCoin(safeSide, seg.getDeckY(c) + 0.72, c);
+        seg.group.add(coin.group);
+        seg.coins.push(coin);
+      }
+    } else if (seg.routeId === 'WATER_ROUTE') {
+      // Dedicated WATER_ROUTE Pattern: Features Dug Jet (JET_PAD) Launchers + Aerial Coin Arc!
+      const jetLane = lanes[Math.floor(Math.random() * lanes.length)];
+      const otherLanes = lanes.filter((l) => l !== jetLane);
+      safePickupLane = jetLane;
+
+      const jetPad = this.acquireObstacle('JET_PAD', jetLane, -5.0, 'WATER_ROUTE');
+      alignObstacleToSlope(jetPad.group, 'JET_PAD', -5.0);
+      seg.group.add(jetPad.group);
+      seg.obstacles.push(jetPad);
+
+      // Aerial coin arc rewarding the Dug Jet super-jump!
+      for (let i = 0; i < 5; i++) {
+        const cz = -2.0 + i * 2.8;
+        const arcY = seg.getDeckY(cz) + 1.4 + Math.sin((i / 4) * Math.PI) * 3.1;
+        const coin = this.acquireCoin(jetLane, arcY, cz);
+        seg.group.add(coin.group);
+        seg.coins.push(coin);
+      }
+
+      // Flanking water obstacles on the other lanes
+      const obs1Type: ObstacleType = Math.random() > 0.45 ? 'GAP_LANE' : 'HURDLE_LOW';
+      const obs1 = this.acquireObstacle(obs1Type, otherLanes[0], 1.5, 'WATER_ROUTE');
+      alignObstacleToSlope(obs1.group, obs1Type, 1.5);
+      seg.group.add(obs1.group);
+      seg.obstacles.push(obs1);
+
+      const obs2 = this.acquireObstacle('ARCH_HIGH', otherLanes[1], 5.5, 'WATER_ROUTE');
+      alignObstacleToSlope(obs2.group, 'ARCH_HIGH', 5.5);
+      seg.group.add(obs2.group);
+      seg.obstacles.push(obs2);
+    } else if (seg.routeId === 'THREE_WAY') {
+      // Dedicated THREE_WAY Triple-Corridor Pattern: Distinct challenge per channel
+      const openLane = lanes[Math.floor(Math.random() * lanes.length)];
+      safePickupLane = openLane;
+      const challengeLanes = lanes.filter((l) => l !== openLane);
+
+      const obsA = this.acquireObstacle('ARCH_HIGH', challengeLanes[0], -2.0, 'THREE_WAY');
+      alignObstacleToSlope(obsA.group, 'ARCH_HIGH', -2.0);
+      seg.group.add(obsA.group);
+      seg.obstacles.push(obsA);
+
+      const obsB = this.acquireObstacle('HURDLE_LOW', challengeLanes[1], 4.0, 'THREE_WAY');
+      alignObstacleToSlope(obsB.group, 'HURDLE_LOW', 4.0);
+      seg.group.add(obsB.group);
+      seg.obstacles.push(obsB);
+
+      for (let c = -6; c <= 6; c += 3) {
+        const coin = this.acquireCoin(openLane, seg.getDeckY(c) + 0.72, c);
+        seg.group.add(coin.group);
+        seg.coins.push(coin);
+      }
+    } else if (pattern < 0.48) {
       const obsType = this.pickRouteObstacleType(seg.routeId, true);
       const lane = lanes[Math.floor(Math.random() * lanes.length)];
       const obsZ = -3.0;
-      const obs = buildObstacle(obsType, lane, obsZ, seg.routeId);
+      const obs = this.acquireObstacle(obsType, lane, obsZ, seg.routeId);
       alignObstacleToSlope(obs.group, obsType, obsZ);
       seg.group.add(obs.group);
       seg.obstacles.push(obs);
@@ -584,19 +795,19 @@ export class GameEngine {
       const coinLane = openLanes[0];
       const altLane = openLanes[openLanes.length - 1];
       for (let c = -6; c <= 6; c += 3) {
-        const coin = buildCoin(coinLane, seg.getDeckY(c) + 0.72, c);
+        const coin = this.acquireCoin(coinLane, seg.getDeckY(c) + 0.72, c);
         seg.group.add(coin.group);
         seg.coins.push(coin);
       }
 
       // Secondary well-spaced challenge further down segment as speed builds
       let hasSecondary = false;
-      if (segIndex >= 5 && Math.random() > 0.35) {
+      if (segIndex >= 4 && Math.random() > 0.35) {
         hasSecondary = true;
         const secType: ObstacleType =
           Math.random() > 0.5 ? 'HURDLE_LOW' : 'ARCH_HIGH';
         const secZ = 7.0;
-        const secObs = buildObstacle(secType, altLane, secZ, seg.routeId);
+        const secObs = this.acquireObstacle(secType, altLane, secZ, seg.routeId);
         alignObstacleToSlope(secObs.group, secType, secZ);
         seg.group.add(secObs.group);
         seg.obstacles.push(secObs);
@@ -605,7 +816,7 @@ export class GameEngine {
     } else if (pattern < 0.8) {
       const obsType = this.pickRouteObstacleType(seg.routeId, true);
       const blockedLane = lanes[Math.floor(Math.random() * lanes.length)];
-      const obs = buildObstacle(obsType, blockedLane, 0, seg.routeId);
+      const obs = this.acquireObstacle(obsType, blockedLane, 0, seg.routeId);
       alignObstacleToSlope(obs.group, obsType, 0);
       seg.group.add(obs.group);
       seg.obstacles.push(obs);
@@ -614,7 +825,7 @@ export class GameEngine {
       const chosenLane = safeLanes[Math.floor(Math.random() * safeLanes.length)];
       safePickupLane = chosenLane;
       for (let c = -6; c <= 6; c += 3) {
-        const coin = buildCoin(chosenLane, seg.getDeckY(c) + 0.72, c);
+        const coin = this.acquireCoin(chosenLane, seg.getDeckY(c) + 0.72, c);
         seg.group.add(coin.group);
         seg.coins.push(coin);
       }
@@ -629,25 +840,25 @@ export class GameEngine {
             : seg.routeId === 'WATER_BRIDGE'
             ? 'GAP_LANE'
             : 'TOTEM_LANE';
-        const obs = buildObstacle(blockerType, bLane, 0, seg.routeId);
+        const obs = this.acquireObstacle(blockerType, bLane, 0, seg.routeId);
         alignObstacleToSlope(obs.group, blockerType, 0);
         seg.group.add(obs.group);
         seg.obstacles.push(obs);
       });
 
       for (let c = -6; c <= 6; c += 3) {
-        const coin = buildCoin(safeLane, seg.getDeckY(c) + 0.72, c);
+        const coin = this.acquireCoin(safeLane, seg.getDeckY(c) + 0.72, c);
         seg.group.add(coin.group);
         seg.coins.push(coin);
       }
     }
 
-    if (segIndex % 4 === 2) {
+    if (segIndex % 3 === 2) {
       const pTypes: PowerUpType[] = ['SHIELD', 'MAGNET', 'SPEED_BOOST'];
       const pType = pTypes[Math.floor(Math.random() * pTypes.length)];
       const pZ = 10.2;
       const pBaseY = seg.getDeckY(pZ) + 1.2;
-      const pUp = buildPowerUp(pType, safePickupLane, pZ, pBaseY);
+      const pUp = this.acquirePowerUp(pType, safePickupLane, pZ, pBaseY);
       seg.group.add(pUp.group);
       seg.powerUp = pUp;
     }
@@ -1091,6 +1302,12 @@ export class GameEngine {
         this.playerInstance.group.position.copy(prevPos);
         this.playerInstance.group.rotation.copy(prevRot);
         this.playerInstance.setCombatGearVisible(true);
+      } else if (this.gameState === 'PAUSED' || this.gameState === 'PLAYING' || this.gameState === 'COUNTDOWN') {
+        // Keep active run state completely intact when switching characters mid-run
+        this.playerInstance.group.position.copy(prevPos);
+        this.playerInstance.group.rotation.copy(prevRot);
+        this.playerInstance.setCombatGearVisible(false);
+        this.playerInstance.setShieldActive(this.activePowerUps.has('SHIELD'));
       } else {
         this.playerInstance.setCombatGearVisible(false);
         this.resetPlayerPosition();
@@ -1373,10 +1590,17 @@ export class GameEngine {
 
     this.updateAmbientParticles(dt, time);
 
-    // Torch/lantern fill light shines brighter at sunset & night!
-    const nightBoost = this.skySystem.isNight ? 1.55 : 0.72;
-    this.torchFillLight.intensity =
-      (2.45 + Math.sin(time * 19.0) * 0.28 + Math.cos(time * 31.0) * 0.14) * nightBoost;
+    // Modulate torchFillLight intensity instead of toggling .visible to prevent shader recompilation hitches
+    const needsTorchLight =
+      this.skySystem.isNight ||
+      (this.gameState === 'PLAYING' && (this.currentRouteId === 'TUNNEL' || this.currentRouteId === 'JUNGLE'));
+    if (needsTorchLight) {
+      const nightBoost = this.skySystem.isNight ? 1.55 : 0.85;
+      this.torchFillLight.intensity =
+        (2.45 + Math.sin(time * 19.0) * 0.28 + Math.cos(time * 31.0) * 0.14) * nightBoost;
+    } else {
+      this.torchFillLight.intensity = 0;
+    }
 
     // 2. Main Menu Scenic Open-World Showcase
     if (isMenuVista) {
@@ -1793,7 +2017,7 @@ export class GameEngine {
     this.updateTrackRecycling();
     this.syncRouteProgression(dt, false);
     this.updateCoinsAndPickups(dt, time);
-    this.updateObstacleCollisions();
+    this.updateObstacleCollisions(dt);
 
     const coinBonus = this.activeCharDef.coinMultiplier * (1 + (this.upgradeLevels.coinMultiplier - 1) * 0.25);
     this.runScore = Math.floor(this.runDistance * 10 + this.runCoins * 50 * coinBonus);
@@ -1833,9 +2057,10 @@ export class GameEngine {
     for (const seg of this.segments) {
       for (const coin of seg.coins) {
         if (coin.collected) continue;
+        const worldZ = seg.segmentZ + coin.z;
+        if (worldZ < this.playerZ - 2.0) continue;
         coin.update(time);
 
-        const worldZ = seg.segmentZ + coin.z;
         const distZ = Math.abs(worldZ - this.playerZ);
         const distX = Math.abs(coin.group.position.x - this.playerX);
 
@@ -1880,24 +2105,58 @@ export class GameEngine {
     }
   }
 
-  private updateObstacleCollisions() {
+  private updateObstacleCollisions(dt: number) {
+    // 1. Animate Moving Trains along the rails even when Shield/Boost is active
+    for (const seg of this.segments) {
+      for (const obs of seg.obstacles) {
+        if (obs.type === 'MOVING_TRAIN' && obs.speed) {
+          const distAhead = seg.segmentZ + obs.group.position.z - this.playerZ;
+          if (distAhead < 105 && distAhead > -18) {
+            obs.group.position.z -= obs.speed * dt;
+            obs.group.position.y = seg.getDeckY(obs.group.position.z);
+          }
+        }
+      }
+    }
+
+    // 2. Always check Dug Jet (JET_PAD) launch trigger so player always super-jumps!
+    for (const seg of this.segments) {
+      for (const obs of seg.obstacles) {
+        if (obs.type !== 'JET_PAD' || obs.passed) continue;
+        const worldZ = seg.segmentZ + obs.group.position.z;
+        const deltaZ = worldZ - this.playerZ;
+        if (Math.abs(deltaZ) < 1.35) {
+          const obsX = laneToWorldX(obs.lane);
+          if (Math.abs(this.playerX - obsX) < 1.2) {
+            obs.passed = true;
+            this.isJumping = true;
+            this.isSliding = false;
+            this.jumpVelocity = 18.2;
+            this.playerInstance?.triggerCoinCollect();
+            SoundEffects.playJetBoost();
+          }
+        }
+      }
+    }
+
     if (this.activePowerUps.has('SPEED_BOOST') || this.invulnerableTimer > 0) {
       return;
     }
 
     for (const seg of this.segments) {
       for (const obs of seg.obstacles) {
-        if (obs.passed) continue;
+        if (obs.passed || obs.type === 'JET_PAD') continue;
 
         const worldZ = seg.segmentZ + obs.group.position.z;
         const deltaZ = worldZ - this.playerZ;
+        const hitHalfZ = obs.halfLength ?? 1.05;
 
-        if (deltaZ < -1.5) {
+        if (deltaZ < -(hitHalfZ + 0.8)) {
           obs.passed = true;
           continue;
         }
 
-        if (Math.abs(deltaZ) < 1.05) {
+        if (Math.abs(deltaZ) < hitHalfZ) {
           const obsX = laneToWorldX(obs.lane);
           const lateralDist = Math.abs(this.playerX - obsX);
 
@@ -1912,6 +2171,11 @@ export class GameEngine {
               }
             } else if (obs.type === 'ARCH_HIGH') {
               if (!this.isSliding || relY > 0.85) {
+                collisionHit = true;
+              }
+            } else if (obs.type === 'MOVING_TRAIN') {
+              // Jumping above the train roof is safe!
+              if (relY < 2.65) {
                 collisionHit = true;
               }
             } else if (relY < 1.85) {

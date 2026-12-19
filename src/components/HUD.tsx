@@ -12,20 +12,23 @@ import {
   AlertTriangle,
   Sun,
   Moon,
+  Users,
 } from 'lucide-react';
-import { BeastState, PowerUpState, RunnerRouteInfo } from '../types/game';
+import { BeastState, CharacterDef, PowerUpState, RunnerRouteInfo } from '../types/game';
 
 interface HUDProps {
   score: number;
   distance: number;
   coins: number;
   speed: number;
+  activeCharacter?: CharacterDef;
   powerUps: PowerUpState[];
   beastState: BeastState;
   routeInfo?: RunnerRouteInfo;
   skyTimeLabel: string;
   isNight: boolean;
   onCycleTimeOfDay: () => void;
+  onOpenCharacters: () => void;
   onPause: () => void;
   onMoveLeft: () => void;
   onMoveRight: () => void;
@@ -38,12 +41,14 @@ export const HUD: React.FC<HUDProps> = ({
   distance,
   coins,
   speed,
+  activeCharacter,
   powerUps,
   beastState,
   routeInfo,
   skyTimeLabel,
   isNight,
   onCycleTimeOfDay,
+  onOpenCharacters,
   onPause,
   onMoveLeft,
   onMoveRight,
@@ -51,12 +56,22 @@ export const HUD: React.FC<HUDProps> = ({
   onSlide,
 }) => {
   const routeAccent =
-    routeInfo?.routeId === 'OCEAN'
+    routeInfo?.routeId === 'WATER_ROUTE'
+      ? 'bg-cyan-300'
+      : routeInfo?.routeId === 'TUNNEL'
+      ? 'bg-slate-400'
+      : routeInfo?.routeId === 'OCEAN'
       ? 'bg-cyan-400'
+      : routeInfo?.routeId === 'TWO_WAY'
+      ? 'bg-teal-400'
       : routeInfo?.routeId === 'WATER_BRIDGE'
       ? 'bg-sky-400'
+      : routeInfo?.routeId === 'TRAIN_ROUTE'
+      ? 'bg-blue-400'
       : routeInfo?.routeId === 'MOUNTAIN'
       ? 'bg-amber-400'
+      : routeInfo?.routeId === 'THREE_WAY'
+      ? 'bg-indigo-400'
       : routeInfo?.routeId === 'FOREST'
       ? 'bg-lime-400'
       : 'bg-emerald-400';
@@ -66,14 +81,23 @@ export const HUD: React.FC<HUDProps> = ({
       {/* Top Bar Stats */}
       <div className="flex flex-col gap-2 w-full">
         <div className="flex items-start justify-between w-full">
-          {/* Left: Distance, Speed & Seamless 5-Route Sequence Progression */}
+          {/* Left: Distance, Speed & Seamless 10-Route Sequence Progression */}
           <div className="flex flex-col gap-1.5 pointer-events-auto">
             <div className="flex items-center gap-2.5 bg-slate-950/85 border border-emerald-500/35 px-3.5 py-1.5 rounded-xl shadow-lg">
-              <img
-                src="/assets/aistudio/da75652d-9ded-447b-bd9e-e579de5a9cd4_fb88f14e.png"
-                alt="Runner"
-                className="w-7 h-7 rounded-lg object-cover border border-amber-400/70 shrink-0 shadow"
-              />
+              {activeCharacter?.avatarUrl ? (
+                <img
+                  src={activeCharacter.avatarUrl}
+                  alt={activeCharacter.name}
+                  className="w-7 h-7 rounded-lg object-cover border border-amber-400/70 shrink-0 shadow"
+                />
+              ) : (
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-black text-white border border-amber-400/70 shrink-0 shadow"
+                  style={{ backgroundColor: activeCharacter?.bodyColor || '#ea580c' }}
+                >
+                  {(activeCharacter?.name || 'R').slice(0, 2).toUpperCase()}
+                </div>
+              )}
               <div className="flex flex-col">
                 <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Distance</span>
                 <span className="text-white font-mono font-bold text-base md:text-lg leading-tight">
@@ -135,7 +159,7 @@ export const HUD: React.FC<HUDProps> = ({
             </div>
           </div>
 
-          {/* Right: Coins Collected, Sky Toggle & Pause */}
+          {/* Right: Coins Collected, Character Switch, Sky Toggle & Pause */}
           <div className="flex items-center gap-2 pointer-events-auto">
             <div className="flex items-center gap-2 bg-slate-950/85 border border-amber-500/35 px-3.5 py-1.5 rounded-xl shadow-lg">
               <span className="text-lg">🪙</span>
@@ -146,6 +170,15 @@ export const HUD: React.FC<HUDProps> = ({
                 </span>
               </div>
             </div>
+
+            <button
+              onClick={onOpenCharacters}
+              className="h-11 px-3 bg-slate-950/85 hover:bg-slate-900 border border-amber-400/45 rounded-xl flex items-center gap-1.5 text-amber-200 text-xs font-bold shadow-xl cursor-pointer transition"
+              title="Change Character"
+            >
+              <Users size={15} className="text-amber-400" />
+              <span className="hidden lg:inline">Hero</span>
+            </button>
 
             <button
               onClick={onCycleTimeOfDay}

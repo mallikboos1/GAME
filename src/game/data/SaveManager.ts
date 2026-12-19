@@ -23,9 +23,51 @@ export const INITIAL_CHARACTERS: CharacterDef[] = [
     shieldBonusSec: 0,
   },
   {
+    id: 'aria',
+    name: 'Aria Storm',
+    title: 'Hydro Wave Runner',
+    bodyColor: '#0284c7', // Electric ocean cyan suit
+    accentColor: '#0f172a', // Deep storm navy vest
+    hatColor: '#38bdf8', // Sky visor cap
+    unlocked: true,
+    price: 0,
+    perk: '+10% Sprint Speed & Hydro Agility',
+    speedMultiplier: 1.1,
+    coinMultiplier: 1.05,
+    shieldBonusSec: 1.5,
+  },
+  {
+    id: 'kairo',
+    name: 'Kairo Blaze',
+    title: 'Solar Rail Raider',
+    bodyColor: '#dc2626', // Crimson runner jacket
+    accentColor: '#1c1917', // Obsidian trim
+    hatColor: '#f59e0b', // Golden amber gear
+    unlocked: true,
+    price: 0,
+    perk: '+20% Coin Value on Every Route',
+    speedMultiplier: 1.06,
+    coinMultiplier: 1.2,
+    shieldBonusSec: 0,
+  },
+  {
+    id: 'maya',
+    name: 'Maya Vale',
+    title: 'Emerald Temple Scout',
+    bodyColor: '#059669', // Emerald tunic
+    accentColor: '#92400e', // Leather harness
+    hatColor: '#eab308', // Sun gold explorer brim
+    unlocked: true,
+    price: 0,
+    perk: '+3s Protective Shield Duration',
+    speedMultiplier: 1.04,
+    coinMultiplier: 1.1,
+    shieldBonusSec: 3.0,
+  },
+  {
     id: 'leo',
     name: 'Leo Thorne',
-    title: 'Amazonian Scout',
+    title: 'Amazonian Veteran',
     bodyColor: '#15803d', // Jungle fatigue green
     accentColor: '#78350f', // Camo belt
     hatColor: '#166534', // Scout cap
@@ -103,13 +145,15 @@ export const UPGRADE_CONFIGS: UpgradeConfig[] = [
   },
 ];
 
+const DEFAULT_UNLOCKED_IDS = ['lara', 'aria', 'kairo', 'maya'];
+
 const DEFAULT_SAVE_DATA: SaveData = {
   version: 1,
   highScore: 0,
   bestDistance: 0,
   totalCoins: 25, // Starter bonus coins for immediate fun
   selectedCharacterId: 'lara',
-  unlockedCharacters: ['lara'],
+  unlockedCharacters: [...DEFAULT_UNLOCKED_IDS],
   upgrades: {
     magnet: 1,
     shield: 1,
@@ -137,9 +181,11 @@ class SaveManagerService {
       if (raw) {
         const parsed = JSON.parse(raw);
         // Merge with defaults to ensure all schema keys exist safely
+        const existingUnlocked = Array.isArray(parsed.unlockedCharacters) ? parsed.unlockedCharacters : [];
         this.currentSave = {
           ...DEFAULT_SAVE_DATA,
           ...parsed,
+          unlockedCharacters: Array.from(new Set([...DEFAULT_UNLOCKED_IDS, ...existingUnlocked])),
           upgrades: { ...DEFAULT_SAVE_DATA.upgrades, ...(parsed.upgrades || {}) },
           settings: { ...DEFAULT_SAVE_DATA.settings, ...(parsed.settings || {}) },
         };

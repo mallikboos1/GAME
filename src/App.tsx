@@ -656,6 +656,7 @@ export default function App() {
           onJump={() => engineRef.current?.exploreJump()}
           onAttack={(isSpecial) => engineRef.current?.triggerExploreAttack(Boolean(isSpecial))}
           onBlockChange={(blocking) => engineRef.current?.setExploreBlocking(blocking)}
+          onOpenCharacters={() => setIsCharSelectOpen(true)}
           onSwitchToRunner={handleStartRun}
           onMainMenu={handleMainMenu}
           onInputChange={(k, pressed) => engineRef.current?.setExploreInput(k, pressed)}
@@ -686,12 +687,19 @@ export default function App() {
           distance={stats.distance}
           coins={stats.coins}
           speed={stats.speed}
+          activeCharacter={activeChar}
           powerUps={activePowerUps}
           beastState={beastState}
           routeInfo={routeInfo}
           skyTimeLabel={skyStatus.label}
           isNight={skyStatus.isNight}
           onCycleTimeOfDay={handleCycleTimeOfDay}
+          onOpenCharacters={() => {
+            if (gameState === 'PLAYING') {
+              engineRef.current?.pauseGame();
+            }
+            setIsCharSelectOpen(true);
+          }}
           onPause={handlePause}
           onMoveLeft={() => engineRef.current?.moveLeft()}
           onMoveRight={() => engineRef.current?.moveRight()}
@@ -707,6 +715,7 @@ export default function App() {
           onRestart={handleRestart}
           onMainMenu={handleMainMenu}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenCharacters={() => setIsCharSelectOpen(true)}
         />
       )}
 
