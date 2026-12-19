@@ -205,6 +205,7 @@ export class GameEngine {
   private exploreCoinsCollected = 0;
   private exploreFeedback: string | null = null;
   private exploreFeedbackTimer = 0;
+  private lastExploreLocation = '';
   private exploreSyncAccumulator = 0;
   private skyHudSyncAccumulator = 0;
   private lastTimeLabel = '';
@@ -341,7 +342,7 @@ export class GameEngine {
     this.initAmbientParticles();
 
     const aspect = (this.container.clientWidth || 800) / (this.container.clientHeight || 600);
-    this.camera = new THREE.PerspectiveCamera(65, aspect, 0.2, 320);
+    this.camera = new THREE.PerspectiveCamera(65, aspect, 0.2, 560);
     this.camera.position.set(0, 3.8, -5.8);
     this.camera.lookAt(0, 1.4, 6.0);
 
@@ -1525,8 +1526,9 @@ export class GameEngine {
     this.exploreCamYaw = 0;
     this.exploreCamPitch = 0.24;
     this.exploreSurfaceType = 'ROAD';
-    this.exploreFeedback = 'Battle World Active! Strike with Click / [F], Power Slash [K], Shield Block [B / Right-Click]!';
-    this.exploreFeedbackTimer = 5.0;
+    this.lastExploreLocation = 'Sunstone Coastal Village';
+    this.exploreFeedback = 'Battle World Expanded! Cross bridges, tunnel & railway to explore 5 connected maps!';
+    this.exploreFeedbackTimer = 4.6;
 
     if (this.playerInstance) {
       this.playerInstance.setDead(false);
@@ -1973,7 +1975,7 @@ export class GameEngine {
     const isExploring = this.gameState === 'EXPLORING';
     const isMenuVista = this.gameState === 'MAIN_MENU';
     this.anchorVec.set(this.playerX, this.playerY, this.playerZ);
-    const fogDensity = isExploring || isMenuVista ? 0.004 : 0.0068;
+    const fogDensity = isExploring || isMenuVista ? 0.0026 : 0.0068;
     this.skySystem.update(
       dt,
       time,
@@ -2319,7 +2321,15 @@ export class GameEngine {
     this.rimLight.target.updateMatrixWorld();
     this.torchFillLight.position.set(this.playerX, this.playerY + 2.8, this.playerZ);
 
-    // 9. Feedback Timer & Throttled HUD Sync (10Hz)
+    // 9. Smooth Map / Region Transition Notification + Throttled HUD Sync (10Hz)
+    const curLoc = this.openWorld.getLocationName(this.playerX, this.playerZ, this.exploreSurfaceType);
+    if (curLoc !== this.lastExploreLocation) {
+      this.lastExploreLocation = curLoc;
+      this.exploreFeedback = `Entered ${curLoc}`;
+      this.exploreFeedbackTimer = 3.0;
+      this.syncExploreState();
+    }
+
     if (this.exploreFeedbackTimer > 0) {
       this.exploreFeedbackTimer -= dt;
       if (this.exploreFeedbackTimer <= 0) {

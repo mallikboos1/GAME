@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { BattleWorldStats } from '../../types/game';
 import { SoundEffects } from '../audio/SoundEffects';
 import { OpenWorldInstance } from './OpenWorldBuilder';
+import { EXPANDED_ENEMY_SPAWNS } from './OpenWorldRegions';
 import { BeastModelInstance, buildBeastModel } from './ProceduralAssets';
 
 type EnemyAIState = 'PATROL' | 'CHASE' | 'WINDUP' | 'STRIKE' | 'STAGGER' | 'COOLDOWN' | 'DEAD';
@@ -135,6 +136,7 @@ const ISLAND_ENEMY_SPAWNS: EnemySpawnSpec[] = [
     rewardCoins: 25,
     isBoss: true,
   },
+  ...EXPANDED_ENEMY_SPAWNS,
 ];
 
 const sharedHpBgGeo = new THREE.PlaneGeometry(1.42, 0.16);

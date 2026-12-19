@@ -19,6 +19,12 @@ import {
   getWoodPlankTextures,
 } from './RealisticTextures';
 import { buildCoin, CoinInstance } from './ProceduralAssets';
+import {
+  applyExpandedRegionColor,
+  applyExpandedRegionHeights,
+  buildExpandedRegions,
+  getExpandedLocationName,
+} from './OpenWorldRegions';
 
 export type SurfaceType = 'ROAD' | 'BRIDGE' | 'BEACH' | 'GRASS' | 'STONE' | 'WATER';
 
@@ -172,6 +178,9 @@ export function getTerrainHeight(x: number, z: number): number {
     h = THREE.MathUtils.lerp(h, beachSlopeY, beachFactorX * 0.82);
   }
 
+  // Blend 4 interconnected outer regions seamlessly into the world heightmap
+  h = applyExpandedRegionHeights(x, z, h);
+
   return h;
 }
 
@@ -204,8 +213,8 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   // -------------------------------------------------------------
   // 1. High-Detail Vertex-Colored Open-World Island Terrain Mesh
   // -------------------------------------------------------------
-  const terrainSize = 230;
-  const terrainSegs = isSoftwareGl ? 96 : 152;
+  const terrainSize = 360;
+  const terrainSegs = isSoftwareGl ? 104 : 160;
   const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
   terrainGeo.rotateX(-Math.PI / 2);
 
@@ -248,6 +257,9 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
       const beachEdge = 1 - smoothstep(0.65, 1.75, vy);
       colTmp.lerp(colBeachSand, beachEdge * 0.75);
     }
+
+    // Blend vertex colors for all expanded interconnected regions (snow, canyon, redwood, harbor, ballast)
+    applyExpandedRegionColor(vx, vz, vy, colTmp);
 
     colors[i * 3] = colTmp.r;
     colors[i * 3 + 1] = colTmp.g;
@@ -299,7 +311,7 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   // -------------------------------------------------------------
   // 2. Animated Realistic Ocean, River & Lake Water + Shoreline Surf Waves
   // -------------------------------------------------------------
-  const waterGeo = new THREE.PlaneGeometry(440, 440, isSoftwareGl ? 32 : 52, isSoftwareGl ? 32 : 52);
+  const waterGeo = new THREE.PlaneGeometry(620, 620, isSoftwareGl ? 36 : 56, isSoftwareGl ? 36 : 56);
   waterGeo.rotateX(-Math.PI / 2);
 
   const waterUniforms = {
@@ -1445,6 +1457,24 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     coins.push(coin);
   });
 
+  // Build 4 seamlessly interconnected outer maps (Redwood Forest + Railway, Tunnel + Alpine Village, Redrock Canyon, South Harbor Port)
+  const expandedRegions = buildExpandedRegions({
+    group,
+    decks,
+    colliders,
+    interactables,
+    coins,
+    nightWindowMats,
+    roadMat,
+    woodBridgeMat,
+    stoneBridgeMat,
+    rockMat,
+    plasterMat,
+    roofMat,
+    trunkMat,
+    getTerrainHeight,
+  });
+
   // -------------------------------------------------------------
   // Physics Queries & Per-Frame Animation
   // -------------------------------------------------------------
@@ -1497,8 +1527,8 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     let rz = z;
     let hit = false;
 
-    // Keep player inside world island/ocean exploration bounds
-    const maxDist = 84;
+    // Keep player inside expanded interconnected multi-map exploration bounds
+    const maxDist = 162;
     const distFromCenter = Math.hypot(rx, rz);
     if (distFromCenter > maxDist) {
       rx = (rx / distFromCenter) * maxDist;
@@ -1555,6 +1585,8 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   };
 
   const getLocationName = (x: number, z: number, surfaceType: SurfaceType): string => {
+    const expandedName = getExpandedLocationName(x, z, surfaceType);
+    if (expandedName) return expandedName;
     if (Math.hypot(x - 34, z - 18.5) < 5.5) return 'Coastal Overlook Watchtower';
     if (surfaceType === 'BRIDGE') {
       if (x < -19 && z > 8 && z < 16) return 'Emerald Lake Wooden Pier';
@@ -1678,6 +1710,9 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
         coins[i].update(time);
       }
     }
+
+    // 7. Animate Expanded Regions (moving Ironwood Express Train & bobbing harbor sailboats)
+    expandedRegions.animate(time, dt, isNight);
   };
 
   return {
