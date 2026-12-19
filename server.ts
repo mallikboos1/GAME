@@ -1,29 +1,36 @@
 import 'dotenv/config';
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+// Lazy-initialize Gemini client so server boots fast and never crashes if GEMINI_API_KEY is unset
+let aiClient: import('@google/genai').GoogleGenAI | null = null;
+async function getGeminiClient() {
+  const { GoogleGenAI, Type } = await import('@google/genai');
+  if (!aiClient) {
+    aiClient = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY || '',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return { ai: aiClient, Type };
+}
 
 // -------------------------------------------------------------
 // Persistent User Account Store & Cryptography Helpers
 // -------------------------------------------------------------
-const DATA_DIR = path.join(__dirname, 'data');
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
+let DATA_DIR = path.join(__dirname, 'data');
+let USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSION_SECRET = process.env.SESSION_SECRET || 'jungle-escape-3d-session-hmac-key-2026';
 
 interface StoredUser {
@@ -39,11 +46,23 @@ interface StoredUser {
 }
 
 function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(USERS_FILE)) {
-    fs.writeFileSync(USERS_FILE, JSON.stringify([], null, 2), 'utf-8');
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(USERS_FILE)) {
+      fs.writeFileSync(USERS_FILE, JSON.stringify([], null, 2), 'utf-8');
+    }
+  } catch {
+    // Fallback to writable /tmp directory on read-only container filesystems
+    DATA_DIR = path.join('/tmp', 'jungle-escape-data');
+    USERS_FILE = path.join(DATA_DIR, 'users.json');
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(USERS_FILE)) {
+      fs.writeFileSync(USERS_FILE, JSON.stringify([], null, 2), 'utf-8');
+    }
   }
 }
 
@@ -176,9 +195,14 @@ function buildOAuthPopupCallbackHtml(payload: Record<string, unknown>): string {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: '1mb' }));
+
+  // Fast health check endpoints for Cloud Run startup/liveness probes
+  app.get(['/healthz', '/api/health'], (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
 
   // -------------------------------------------------------------
   // 1. Separate Email / Password Registration & Login Routes
@@ -552,6 +576,19 @@ Choose the most appropriate remediationAction from:
 - CLEAR_CORRUPTED_STATE (if UI or state machine entered an invalid transition)
 - SAFE_CONTINUE (if the error is non-fatal and execution can continue safely)`;
 
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(200).json({
+          healed: true,
+          timestamp: new Date().toISOString(),
+          diagnosis: 'AI diagnosis unavailable; local fallback applied.',
+          remediationAction: 'SAFE_CONTINUE',
+          fixSummary: 'Applied local fallback recovery.',
+          recommendedSafeLane: 0,
+        });
+        return;
+      }
+
+      const { ai, Type } = await getGeminiClient();
       const response = await ai.models.generateContent({
         model: 'gemini-3.8-flash',
         contents: prompt,
@@ -603,18 +640,27 @@ Choose the most appropriate remediationAction from:
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distPath = path.join(__dirname, 'dist');
+  const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    if (fs.existsSync(distPath)) {
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    } else {
+      app.get('*', (_req, res) => {
+        res.status(200).send('Jungle Escape 3D server is running. Build output not found in dist/.');
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
@@ -622,4 +668,7 @@ Choose the most appropriate remediationAction from:
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});
