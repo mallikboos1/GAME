@@ -11,6 +11,9 @@ import {
   CharacterDef,
   ExploreState,
   GameState,
+  JunctionDirection,
+  JunctionOffer,
+  JunctionOption,
   PowerUpState,
   PowerUpType,
   RunnerRouteId,
@@ -105,13 +108,15 @@ export class GameEngine {
   private playerX: number = 0;
   private playerY: number = 0;
   private playerZ: number = 0;
+  private prevPlayerZ: number = 0;
   private targetX: number = 0;
 
   // Runner Jump & Slide
   private isJumping: boolean = false;
   private jumpVelocity: number = 0;
+  private jumpBufferTimer: number = 0;
   private readonly gravity: number = 24.0;
-  private readonly jumpForce: number = 8.5;
+  private readonly jumpForce: number = 9.8;
 
   private isSliding: boolean = false;
   private slideTimer: number = 0;
@@ -146,6 +151,7 @@ export class GameEngine {
   private beastX: number = 0;
   private wallHitCount: number = 0;
   private wallHitResetTimer: number = 0;
+  private wallHitCooldown: number = 0;
   private beastBannerMessage: string | null = null;
   private beastBannerTimer: number = 0;
   private beastSyncAccumulator: number = 0;
@@ -164,6 +170,12 @@ export class GameEngine {
   private furthestZ: number = 0;
   private nextSpawnSegIndex: number = 0;
   private currentRouteId: RunnerRouteId = 'JUNGLE';
+  private spawnRouteId: RunnerRouteId = 'JUNGLE';
+  private spawnVariant: number = 0;
+  private queuedNextRouteId: RunnerRouteId | null = null;
+  private activeJunction: JunctionOffer | null = null;
+  private junctionTriggeredRouteKey: string = '';
+  private junctionPickCursor: number = 0;
   private routeBannerMessage: string | null = null;
   private routeBannerTimer: number = 0;
   private routeSyncAccumulator: number = 0;
@@ -512,6 +524,10 @@ export class GameEngine {
     // Replace upcoming segments ahead of the player so the chosen route appears immediately
     const targetRoute = routeId ?? 'JUNGLE';
     const meta = RUNNER_ROUTE_META[targetRoute];
+    this.queuedNextRouteId = null;
+    this.activeJunction = null;
+    this.spawnRouteId = targetRoute;
+    this.spawnVariant = 0;
     const startIdx = this.nextSpawnSegIndex;
     let swapped = 0;
 
@@ -537,6 +553,112 @@ export class GameEngine {
       ? `LOCKED: ${meta.routeName.toUpperCase()}`
       : `SWITCHING TO ${meta.routeName.toUpperCase()}`;
     this.routeBannerTimer = 2.6;
+    this.syncRouteProgression(0, true);
+  }
+
+  private buildJunctionOptions(currentRoute: RunnerRouteId): [JunctionOption, JunctionOption, JunctionOption] {
+    const straightId = RUNNER_ROUTE_META[currentRoute].nextRouteId;
+    const featuredPool: RunnerRouteId[] = [
+      'RIVER_LOG',
+      'YELLOW_BRICK',
+      'SUNLIT_TRAIL',
+      'WATER_ROUTE',
+      'TRAIN_ROUTE',
+      'TWO_WAY',
+      'THREE_WAY',
+      'TUNNEL',
+      'DESERT_CANYON',
+      'ICE_GLACIER',
+      'VOLCANO_LAVA',
+      'WATER_BRIDGE',
+      'OCEAN',
+      'MOUNTAIN',
+      'FOREST',
+      'JUNGLE',
+    ];
+
+    const pickDistinct = (exclude: RunnerRouteId[]): RunnerRouteId => {
+      for (let attempt = 0; attempt < featuredPool.length; attempt++) {
+        const candidate = featuredPool[this.junctionPickCursor % featuredPool.length];
+        this.junctionPickCursor++;
+        if (!exclude.includes(candidate)) {
+          return candidate;
+        }
+      }
+      return RUNNER_ROUTE_ORDER.find((r) => !exclude.includes(r)) ?? 'JUNGLE';
+    };
+
+    const leftId = pickDistinct([currentRoute, straightId]);
+    const rightId = pickDistinct([currentRoute, straightId, leftId]);
+
+    return [
+      { direction: 'LEFT', routeId: leftId, routeName: RUNNER_ROUTE_META[leftId].routeName, keyHint: '←' },
+      { direction: 'STRAIGHT', routeId: straightId, routeName: RUNNER_ROUTE_META[straightId].routeName, keyHint: '↑' },
+      { direction: 'RIGHT', routeId: rightId, routeName: RUNNER_ROUTE_META[rightId].routeName, keyHint: '→' },
+    ];
+  }
+
+  public chooseJunctionDirection(dir: JunctionDirection, allowOverride: boolean = true) {
+    if (this.gameState !== 'PLAYING' || this.lockSelectedRoute) return;
+    if (!this.activeJunction || !this.activeJunction.active) return;
+    if (!allowOverride && this.activeJunction.chosenDirection !== null) return;
+
+    const chosen = this.activeJunction.options.find((opt) => opt.direction === dir);
+    if (!chosen) return;
+
+    this.activeJunction = {
+      ...this.activeJunction,
+      chosenDirection: dir,
+    };
+    this.queuedNextRouteId = chosen.routeId;
+
+    // Smoothly align upcoming next-route segments (never touching current route under the player, zero position reset)
+    const activeRoute = this.currentRouteId;
+    let firstNextIdx = -1;
+    const sorted = this.segments
+      .map((seg, arrIdx) => ({ seg, arrIdx }))
+      .sort((a, b) => a.seg.segmentZ - b.seg.segmentZ);
+
+    for (let k = 0; k < sorted.length; k++) {
+      const { seg } = sorted[k];
+      if (seg.segmentZ > this.playerZ + this.segmentLength * 0.72 && seg.routeId !== activeRoute) {
+        firstNextIdx = k;
+        break;
+      }
+    }
+
+    if (firstNextIdx >= 0) {
+      let branchRoute = chosen.routeId;
+      let branchVariant = 0;
+      for (let k = firstNextIdx; k < sorted.length; k++) {
+        const entry = sorted[k];
+        const oldSeg = entry.seg;
+        const zPos = oldSeg.segmentZ;
+        this.clearSegmentDynamicItems(oldSeg);
+        this.runnerWorldGroup.remove(oldSeg.group);
+
+        const replacement = this.findAvailableSegment(branchRoute, branchVariant);
+        this.clearSegmentDynamicItems(replacement);
+        replacement.segmentZ = zPos;
+        replacement.group.position.z = zPos;
+        this.populateSegment(replacement, this.nextSpawnSegIndex + k);
+        this.runnerWorldGroup.add(replacement.group);
+        this.segments[entry.arrIdx] = replacement;
+
+        branchVariant++;
+        if (branchVariant >= SEGMENTS_PER_ROUTE) {
+          branchVariant = 0;
+          branchRoute = RUNNER_ROUTE_META[branchRoute].nextRouteId;
+        }
+      }
+      this.spawnRouteId = branchRoute;
+      this.spawnVariant = branchVariant;
+      this.queuedNextRouteId = null;
+    }
+
+    this.routeBannerMessage = `BRANCHING ${dir}: ${chosen.routeName.toUpperCase()}`;
+    this.routeBannerTimer = 2.0;
+    SoundEffects.playPowerUp();
     this.syncRouteProgression(0, true);
   }
 
@@ -566,10 +688,25 @@ export class GameEngine {
     return pool;
   }
 
+  private findAvailableSegment(routeId: RunnerRouteId, variantIndex: number): TrackSegmentInstance {
+    const exact = this.runnerSegmentPool.find(
+      (s) => s.routeId === routeId && s.variantIndex === variantIndex && !this.segments.includes(s)
+    );
+    if (exact) return exact;
+
+    const lockedPool = this.getOrCreateLockedSegments(routeId);
+    const matchingVariant = lockedPool.find(
+      (s) => s.variantIndex === variantIndex && !this.segments.includes(s)
+    );
+    if (matchingVariant) return matchingVariant;
+
+    const anyFree = lockedPool.find((s) => !this.segments.includes(s));
+    return anyFree ?? lockedPool[variantIndex % lockedPool.length];
+  }
+
   private acquireSegmentForSpawn(segIndex: number): TrackSegmentInstance {
     if (this.lockSelectedRoute && this.selectedStartRoute) {
       const lockedPool = this.getOrCreateLockedSegments(this.selectedStartRoute);
-      // Avoid returning a segment already attached to runnerWorldGroup
       const preferred = lockedPool[segIndex % lockedPool.length];
       if (!this.segments.includes(preferred)) {
         return preferred;
@@ -582,11 +719,19 @@ export class GameEngine {
       return preferred;
     }
 
-    const startOffset = this.selectedStartRoute
-      ? Math.max(0, RUNNER_ROUTE_ORDER.indexOf(this.selectedStartRoute)) * SEGMENTS_PER_ROUTE
-      : 0;
-    const poolIdx = (startOffset + segIndex) % RUNNER_CYCLE_LENGTH;
-    return this.runnerSegmentPool[poolIdx];
+    if (this.spawnVariant === 0 && this.queuedNextRouteId) {
+      this.spawnRouteId = this.queuedNextRouteId;
+      this.queuedNextRouteId = null;
+    }
+
+    const chosenSeg = this.findAvailableSegment(this.spawnRouteId, this.spawnVariant);
+    this.spawnVariant++;
+    if (this.spawnVariant >= SEGMENTS_PER_ROUTE) {
+      this.spawnVariant = 0;
+      this.spawnRouteId = this.queuedNextRouteId ?? RUNNER_ROUTE_META[this.spawnRouteId].nextRouteId;
+      this.queuedNextRouteId = null;
+    }
+    return chosenSeg;
   }
 
   private initTrack() {
@@ -595,6 +740,11 @@ export class GameEngine {
     const initialRoute: RunnerRouteId = this.selectedStartRoute ?? 'JUNGLE';
     const initialMeta = RUNNER_ROUTE_META[initialRoute];
     this.currentRouteId = initialRoute;
+    this.spawnRouteId = initialRoute;
+    this.spawnVariant = 0;
+    this.queuedNextRouteId = null;
+    this.activeJunction = null;
+    this.junctionTriggeredRouteKey = '';
     this.routeBannerMessage = this.lockSelectedRoute
       ? `${initialMeta.routeName.toUpperCase()} (LOCKED)`
       : `ENTERING ${initialMeta.routeName.toUpperCase()}`;
@@ -673,6 +823,23 @@ export class GameEngine {
     }
     if (!activeSeg) return;
 
+    if (this.activeJunction && this.activeJunction.active) {
+      if (this.lockSelectedRoute) {
+        this.activeJunction = null;
+        force = true;
+      } else {
+        const nextTime = Math.max(0, this.activeJunction.timeRemaining - dt);
+        this.activeJunction = {
+          ...this.activeJunction,
+          timeRemaining: nextTime,
+          active: nextTime > 0,
+        };
+        if (nextTime <= 0) {
+          force = true;
+        }
+      }
+    }
+
     if (activeSeg.routeId !== this.currentRouteId) {
       this.currentRouteId = activeSeg.routeId;
       const meta = RUNNER_ROUTE_META[this.currentRouteId];
@@ -682,15 +849,35 @@ export class GameEngine {
           : this.currentRouteId === 'TRAIN_ROUTE'
           ? 'WATCH FOR TRAINS!'
           : `ENTERING ${meta.routeName.toUpperCase()}`;
-      this.routeBannerTimer = 2.6;
+      this.routeBannerTimer = 2.4;
       if (this.currentRouteId === 'TRAIN_ROUTE') {
         SoundEffects.playTrainHorn();
       }
       force = true;
     }
 
+    // Trigger live 3-way junction choice while running in the current route (endless branching loop)
+    const routeKey = `${activeSeg.routeId}_${Math.round(activeSeg.segmentZ)}`;
+    if (
+      !this.lockSelectedRoute &&
+      this.gameState === 'PLAYING' &&
+      activeSeg.variantIndex === 0 &&
+      routeKey !== this.junctionTriggeredRouteKey
+    ) {
+      this.junctionTriggeredRouteKey = routeKey;
+      const maxTime = 3.2;
+      this.activeJunction = {
+        active: true,
+        chosenDirection: null,
+        timeRemaining: maxTime,
+        maxTime,
+        options: this.buildJunctionOptions(activeSeg.routeId),
+      };
+      force = true;
+    }
+
     this.routeSyncAccumulator += dt;
-    if (force || this.routeSyncAccumulator >= 0.25) {
+    if (force || this.routeSyncAccumulator >= 0.14) {
       this.routeSyncAccumulator = 0;
       const localNorm = THREE.MathUtils.clamp(
         (this.playerZ - activeSeg.segmentZ + this.segmentLength * 0.5) / this.segmentLength,
@@ -703,12 +890,23 @@ export class GameEngine {
         1
       );
       const meta = RUNNER_ROUTE_META[activeSeg.routeId];
+      const nextSegAhead = this.segments
+        .filter((s) => s.segmentZ > this.playerZ + this.segmentLength * 0.5 && s.routeId !== activeSeg.routeId)
+        .sort((a, b) => a.segmentZ - b.segmentZ)[0];
+      const chosenOpt = this.activeJunction?.chosenDirection
+        ? this.activeJunction.options.find((o) => o.direction === this.activeJunction?.chosenDirection)
+        : null;
+      const nextRouteName = this.lockSelectedRoute
+        ? 'Looping Route'
+        : chosenOpt?.routeName ??
+          (nextSegAhead ? RUNNER_ROUTE_META[nextSegAhead.routeId].routeName : meta.nextRouteName);
       this.callbacks.onRouteChange?.({
         routeId: activeSeg.routeId,
         routeName: meta.routeName,
-        nextRouteName: this.lockSelectedRoute ? 'Looping Route' : meta.nextRouteName,
+        nextRouteName,
         progress,
         bannerMessage: this.routeBannerMessage,
+        junction: this.activeJunction ? { ...this.activeJunction } : null,
       });
     }
   }
@@ -778,6 +976,21 @@ export class GameEngine {
       if (r < 0.62) return 'HURDLE_LOW';
       if (r < 0.84) return 'BOULDER_LANE';
       return 'ARCH_HIGH';
+    }
+    if (routeId === 'RIVER_LOG') {
+      if (r < 0.38) return 'HURDLE_LOW';
+      if (allowGap && r < 0.66) return 'GAP_LANE';
+      return 'ARCH_HIGH';
+    }
+    if (routeId === 'YELLOW_BRICK') {
+      if (r < 0.36) return 'HURDLE_LOW';
+      if (r < 0.68) return 'ARCH_HIGH';
+      return 'BOULDER_LANE';
+    }
+    if (routeId === 'SUNLIT_TRAIL') {
+      if (r < 0.44) return 'HURDLE_LOW';
+      if (r < 0.72) return 'ARCH_HIGH';
+      return 'BOULDER_LANE';
     }
     // JUNGLE
     if (r < 0.32) return 'HURDLE_LOW';
@@ -899,6 +1112,71 @@ export class GameEngine {
         seg.group.add(coin.group);
         seg.coins.push(coin);
       }
+    } else if (seg.routeId === 'RIVER_LOG') {
+      // Reference-inspired River Log Route: Dug Jet super-jump + aerial coin trail + crocodile river vibes
+      const jetLane = lanes[Math.floor(Math.random() * lanes.length)];
+      const otherLanes = lanes.filter((l) => l !== jetLane);
+      safePickupLane = jetLane;
+
+      const jetPad = this.acquireObstacle('JET_PAD', jetLane, -5.0, 'RIVER_LOG');
+      alignObstacleToSlope(jetPad.group, 'JET_PAD', -5.0);
+      seg.group.add(jetPad.group);
+      seg.obstacles.push(jetPad);
+
+      for (let i = 0; i < 5; i++) {
+        const cz = -2.0 + i * 2.8;
+        const arcY = seg.getDeckY(cz) + 1.45 + Math.sin((i / 4) * Math.PI) * 3.0;
+        const coin = this.acquireCoin(jetLane, arcY, cz);
+        seg.group.add(coin.group);
+        seg.coins.push(coin);
+      }
+
+      const logHurdle = this.acquireObstacle('HURDLE_LOW', otherLanes[0], 2.0, 'RIVER_LOG');
+      alignObstacleToSlope(logHurdle.group, 'HURDLE_LOW', 2.0);
+      seg.group.add(logHurdle.group);
+      seg.obstacles.push(logHurdle);
+
+      const gapObs = this.acquireObstacle('GAP_LANE', otherLanes[1], 6.0, 'RIVER_LOG');
+      alignObstacleToSlope(gapObs.group, 'GAP_LANE', 6.0);
+      seg.group.add(gapObs.group);
+      seg.obstacles.push(gapObs);
+    } else if (seg.routeId === 'SUNLIT_TRAIL' || seg.routeId === 'YELLOW_BRICK') {
+      // Reference-inspired Dirt Trail & Yellow Brick Road: Curved coin trail + mossy fallen log hurdles
+      const logLane = lanes[Math.floor(Math.random() * lanes.length)];
+      const openLanes = lanes.filter((l) => l !== logLane);
+      const curveStartLane = openLanes[0];
+      safePickupLane = curveStartLane;
+
+      const logObs = this.acquireObstacle('HURDLE_LOW', logLane, 2.5, seg.routeId);
+      alignObstacleToSlope(logObs.group, 'HURDLE_LOW', 2.5);
+      seg.group.add(logObs.group);
+      seg.obstacles.push(logObs);
+
+      const secObs = this.acquireObstacle(
+        seg.routeId === 'YELLOW_BRICK' ? 'ARCH_HIGH' : 'BOULDER_LANE',
+        openLanes[1],
+        -4.5,
+        seg.routeId
+      );
+      alignObstacleToSlope(
+        secObs.group,
+        seg.routeId === 'YELLOW_BRICK' ? 'ARCH_HIGH' : 'BOULDER_LANE',
+        -4.5
+      );
+      seg.group.add(secObs.group);
+      seg.obstacles.push(secObs);
+
+      // Sweeping S-curve coin ribbon guiding the runner cleanly past obstacles
+      const startX = laneToWorldX(curveStartLane);
+      const endX = laneToWorldX(0);
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5;
+        const cz = -7.5 + i * 3.0;
+        const coin = this.acquireCoin(curveStartLane, seg.getDeckY(cz) + 0.78, cz);
+        coin.group.position.x = THREE.MathUtils.lerp(startX, endX, Math.sin(t * Math.PI * 0.5));
+        seg.group.add(coin.group);
+        seg.coins.push(coin);
+      }
     } else if (pattern < 0.48) {
       const obsType = this.pickRouteObstacleType(seg.routeId, true);
       const lane = lanes[Math.floor(Math.random() * lanes.length)];
@@ -996,9 +1274,11 @@ export class GameEngine {
     this.playerX = 0;
     this.playerY = 0;
     this.playerZ = 0;
+    this.prevPlayerZ = 0;
     this.targetX = 0;
     this.isJumping = false;
     this.jumpVelocity = 0;
+    this.jumpBufferTimer = 0;
     this.isSliding = false;
     this.slideTimer = 0;
     this.currentSpeed = this.baseSpeed;
@@ -1015,6 +1295,7 @@ export class GameEngine {
     this.beastX = 0;
     this.wallHitCount = 0;
     this.wallHitResetTimer = 0;
+    this.wallHitCooldown = 0;
     this.beastBannerMessage = null;
     this.beastBannerTimer = 0;
 
@@ -1128,8 +1409,14 @@ export class GameEngine {
   }
 
   private handleSideWallHit(side: 'LEFT' | 'RIGHT') {
-    this.playerX += side === 'LEFT' ? 0.78 : -0.78;
-    this.cameraShakeTimer = 0.28;
+    if (this.wallHitCooldown > 0) return;
+    this.wallHitCooldown = 0.45;
+    this.playerX = THREE.MathUtils.clamp(
+      this.playerX + (side === 'LEFT' ? 0.62 : -0.62),
+      -2.85,
+      2.85
+    );
+    this.cameraShakeTimer = 0.25;
     SoundEffects.playWallHit();
 
     this.wallHitCount += 1;
@@ -1181,8 +1468,12 @@ export class GameEngine {
     if (!this.isJumping) {
       this.isJumping = true;
       this.jumpVelocity = this.jumpForce;
+      this.jumpBufferTimer = 0;
       this.isSliding = false;
       SoundEffects.playJump();
+    } else {
+      // Buffer jump input for 0.14s so pressing jump right before landing fires seamlessly
+      this.jumpBufferTimer = 0.14;
     }
   }
 
@@ -1210,7 +1501,18 @@ export class GameEngine {
     this.battleDeathTimer = 0;
     this.battleDeathKiller = null;
     this.exploreCoinsCollected = 0;
+    this.exploreSprintToggle = false;
     this.resetExploreInput();
+
+    // Respawn all Open-World collectible coins cleanly when starting a new Battle World session
+    for (let i = 0; i < this.openWorld.coins.length; i++) {
+      const coin = this.openWorld.coins[i];
+      if (coin.collected) {
+        coin.collected = false;
+        this.openWorld.group.add(coin.group);
+      }
+    }
+
     this.playerX = this.openWorld.spawnPoint.x;
     this.playerY = this.openWorld.spawnPoint.y;
     this.playerZ = this.openWorld.spawnPoint.z;
@@ -1557,6 +1859,7 @@ export class GameEngine {
     this.isBattleDying = false;
     this.battleDeathTimer = 0;
     this.battleDeathKiller = null;
+    this.exploreSprintToggle = false;
     this.resetExploreInput();
     // Showcase the scenic Sunstone Island Open-World vista on Main Menu
     this.runnerWorldGroup.visible = false;
@@ -2047,12 +2350,44 @@ export class GameEngine {
       ) * speedMult;
 
     const forwardStep = this.currentSpeed * dt;
+    this.prevPlayerZ = this.playerZ;
     this.playerZ += forwardStep;
     this.runDistance = Math.floor(this.playerZ);
 
-    this.playerX = THREE.MathUtils.damp(this.playerX, this.targetX, 16.0, dt);
+    this.playerX = THREE.MathUtils.clamp(
+      THREE.MathUtils.damp(this.playerX, this.targetX, 16.0, dt),
+      -2.85,
+      2.85
+    );
 
-    const groundY = this.getTrackGroundYAt(this.playerZ);
+    if (this.jumpBufferTimer > 0) {
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+    }
+    if (this.wallHitCooldown > 0) {
+      this.wallHitCooldown = Math.max(0, this.wallHitCooldown - dt);
+    }
+
+    let groundY = this.getTrackGroundYAt(this.playerZ);
+
+    // Allow smoothly running on top of a MOVING_TRAIN roof if jumping/Dug-Jetting above it!
+    for (let i = 0; i < this.segments.length; i++) {
+      const seg = this.segments[i];
+      for (let j = 0; j < seg.obstacles.length; j++) {
+        const obs = seg.obstacles[j];
+        if (obs.type !== 'MOVING_TRAIN') continue;
+        const trainZ = seg.segmentZ + obs.group.position.z;
+        const halfLen = obs.halfLength ?? 3.85;
+        if (
+          Math.abs(this.playerZ - trainZ) < halfLen &&
+          Math.abs(this.playerX - laneToWorldX(obs.lane)) < 1.15
+        ) {
+          const roofY = obs.group.position.y + 2.68;
+          if (this.playerY >= roofY - 0.55) {
+            groundY = Math.max(groundY, roofY);
+          }
+        }
+      }
+    }
 
     if (this.isJumping) {
       this.playerY += this.jumpVelocity * dt;
@@ -2062,6 +2397,13 @@ export class GameEngine {
         this.playerY = groundY;
         this.isJumping = false;
         this.jumpVelocity = 0;
+        if (this.jumpBufferTimer > 0) {
+          this.jumpBufferTimer = 0;
+          this.isJumping = true;
+          this.jumpVelocity = this.jumpForce;
+          this.isSliding = false;
+          SoundEffects.playJump();
+        }
       }
     } else {
       this.playerY = groundY;
@@ -2196,10 +2538,12 @@ export class GameEngine {
 
         const updatedWorldZ = seg.segmentZ + coin.z;
         const updatedDistY = Math.abs(coin.group.position.y - (this.playerY + 0.7));
+        const inSweptZ =
+          updatedWorldZ >= this.prevPlayerZ - 1.35 && updatedWorldZ <= this.playerZ + 1.35;
         if (
-          Math.abs(updatedWorldZ - this.playerZ) < 1.35 &&
-          Math.abs(coin.group.position.x - this.playerX) < 1.15 &&
-          updatedDistY < 1.75
+          inSweptZ &&
+          Math.abs(coin.group.position.x - this.playerX) < 1.2 &&
+          updatedDistY < 1.8
         ) {
           coin.collected = true;
           seg.group.remove(coin.group);
@@ -2212,11 +2556,12 @@ export class GameEngine {
       if (seg.powerUp && !seg.powerUp.collected) {
         seg.powerUp.update(time);
         const worldZ = seg.segmentZ + seg.powerUp.z;
-        const distZ = Math.abs(worldZ - this.playerZ);
+        const inSweptZ =
+          worldZ >= this.prevPlayerZ - 1.4 && worldZ <= this.playerZ + 1.4;
         const distX = Math.abs(seg.powerUp.group.position.x - this.playerX);
         const distY = Math.abs(seg.powerUp.group.position.y - (this.playerY + 0.9));
 
-        if (distZ < 1.4 && distX < 1.2 && distY < 2.2) {
+        if (inSweptZ && distX < 1.25 && distY < 2.2) {
           seg.powerUp.collected = true;
           seg.group.remove(seg.powerUp.group);
           this.activatePowerUp(seg.powerUp.type);
@@ -2226,32 +2571,35 @@ export class GameEngine {
   }
 
   private updateObstacleCollisions(dt: number) {
-    // 1. Animate Moving Trains along the rails even when Shield/Boost is active
+    // 1. Animate Moving Trains along the rails even when Shield/Boost is active, grounded to real track height
     for (const seg of this.segments) {
       for (const obs of seg.obstacles) {
         if (obs.type === 'MOVING_TRAIN' && obs.speed) {
-          const distAhead = seg.segmentZ + obs.group.position.z - this.playerZ;
-          if (distAhead < 105 && distAhead > -18) {
+          const worldTrainZ = seg.segmentZ + obs.group.position.z;
+          const distAhead = worldTrainZ - this.playerZ;
+          if (distAhead < 105 && distAhead > -20) {
             obs.group.position.z -= obs.speed * dt;
-            obs.group.position.y = seg.getDeckY(obs.group.position.z);
+            obs.group.position.y = this.getTrackGroundYAt(seg.segmentZ + obs.group.position.z);
           }
         }
       }
     }
 
-    // 2. Always check Dug Jet (JET_PAD) launch trigger so player always super-jumps!
+    // 2. Always check Dug Jet (JET_PAD) launch trigger with swept Z range so high speed never tunnels past!
     for (const seg of this.segments) {
       for (const obs of seg.obstacles) {
         if (obs.type !== 'JET_PAD' || obs.passed) continue;
         const worldZ = seg.segmentZ + obs.group.position.z;
-        const deltaZ = worldZ - this.playerZ;
-        if (Math.abs(deltaZ) < 1.35) {
+        const hitSweptZ =
+          worldZ >= this.prevPlayerZ - 1.35 && worldZ <= this.playerZ + 1.35;
+        if (hitSweptZ) {
           const obsX = laneToWorldX(obs.lane);
-          if (Math.abs(this.playerX - obsX) < 1.2) {
+          if (Math.abs(this.playerX - obsX) < 1.25) {
             obs.passed = true;
             this.isJumping = true;
             this.isSliding = false;
             this.jumpVelocity = 18.2;
+            this.jumpBufferTimer = 0;
             this.playerInstance?.triggerCoinCollect();
             SoundEffects.playJetBoost();
           }

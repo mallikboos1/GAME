@@ -313,21 +313,6 @@ export const ExploreHUD: React.FC<ExploreHUDProps> = ({
             </button>
           </div>
 
-          {/* Desktop Compact Hints */}
-          <div className="hidden md:flex items-center gap-2.5 bg-slate-950/80 border border-slate-800 px-3.5 py-1.5 rounded-xl text-[11px] font-mono text-slate-300 shadow-lg">
-            <span>[WASD] Move</span>
-            <span className="text-slate-600">•</span>
-            <span>[Shift] Run</span>
-            <span className="text-slate-600">•</span>
-            <span>[Space] Jump</span>
-            <span className="text-slate-600">•</span>
-            <span>[Click / F] Slash</span>
-            <span className="text-slate-600">•</span>
-            <span>[K] Whirlwind</span>
-            <span className="text-slate-600">•</span>
-            <span>[B / R-Click] Block</span>
-          </div>
-
           {/* Easy Battle Action Cluster (Always Clickable/Tappable) */}
           <div className="flex flex-col items-end gap-1.5 ml-auto">
             <div className="flex gap-1.5 md:hidden">

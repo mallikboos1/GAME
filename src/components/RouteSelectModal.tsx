@@ -29,6 +29,9 @@ const ROUTE_VISUALS: Record<
   DESERT_CANYON: { accent: 'text-orange-300', border: 'border-orange-400/55', badge: 'bg-orange-500/20', desc: 'Red-rock buttes, sand & cacti' },
   ICE_GLACIER: { accent: 'text-cyan-200', border: 'border-cyan-200/55', badge: 'bg-cyan-300/20', desc: 'Frozen ice deck & glacier spires' },
   VOLCANO_LAVA: { accent: 'text-rose-300', border: 'border-rose-500/55', badge: 'bg-rose-500/20', desc: 'Obsidian bridge over molten lava' },
+  RIVER_LOG: { accent: 'text-cyan-300', border: 'border-cyan-400/55', badge: 'bg-cyan-500/20', desc: 'Mossy log track, crocs & Dug Jet' },
+  YELLOW_BRICK: { accent: 'text-yellow-300', border: 'border-yellow-400/55', badge: 'bg-yellow-500/20', desc: 'Golden brick road & purple irises' },
+  SUNLIT_TRAIL: { accent: 'text-amber-300', border: 'border-amber-400/55', badge: 'bg-amber-500/20', desc: 'Sunlit dirt trail & curved coins' },
 };
 
 export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
@@ -78,7 +81,7 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
             }`}
           >
             <Repeat size={14} />
-            <span>All 13 Routes (Auto Rotate)</span>
+            <span>All {RUNNER_ROUTE_ORDER.length} Routes (Auto Rotate)</span>
             {isAllAuto && <Check size={14} />}
           </button>
 

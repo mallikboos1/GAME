@@ -258,8 +258,50 @@ export class BattleWorldManager {
   }
 
   private spawnWave(waveNum: number) {
-    this.clearEnemies();
     const hpScale = 1 + (waveNum - 1) * 0.18;
+
+    // Reuse existing pooled enemy rigs across waves to prevent GPU memory leaks & frame hitches
+    if (this.enemies.length === ISLAND_ENEMY_SPAWNS.length) {
+      for (let i = 0; i < ISLAND_ENEMY_SPAWNS.length; i++) {
+        const spec = ISLAND_ENEMY_SPAWNS[i];
+        const enemy = this.enemies[i];
+        const surface = this.openWorld.sampleSurface(spec.x, spec.z, 6);
+        const sy = surface.groundY;
+        const maxHp = Math.round(spec.baseHp * hpScale);
+
+        enemy.spec = spec;
+        enemy.x = spec.x;
+        enemy.y = sy;
+        enemy.z = spec.z;
+        enemy.velX = 0;
+        enemy.velZ = 0;
+        enemy.yaw = i * 1.1;
+        enemy.hp = maxHp;
+        enemy.maxHp = maxHp;
+        enemy.state = 'PATROL';
+        enemy.stateTimer = 0;
+        enemy.patrolAngle = i * 1.2;
+        enemy.hitFlashTimer = 0;
+        enemy.attackDidHit = false;
+
+        enemy.model.group.visible = true;
+        enemy.model.group.position.set(spec.x, sy, spec.z);
+        enemy.model.group.rotation.set(0, enemy.yaw, 0);
+        enemy.model.group.scale.setScalar(spec.scale);
+
+        enemy.hpBarGroup.visible = false;
+        enemy.hpBarGroup.position.set(spec.x, sy + 2.85 * spec.scale, spec.z);
+        enemy.hpFillMesh.scale.x = 1;
+        enemy.hpFillMesh.position.x = 0;
+
+        enemy.telegraphRing.visible = false;
+        enemy.telegraphRing.position.set(spec.x, sy + 0.08, spec.z);
+        enemy.telegraphMat.opacity = 0;
+      }
+      return;
+    }
+
+    this.clearEnemies();
 
     for (let i = 0; i < ISLAND_ENEMY_SPAWNS.length; i++) {
       const spec = ISLAND_ENEMY_SPAWNS[i];

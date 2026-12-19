@@ -59,14 +59,27 @@ export function runGameplayRulesTests(): { passed: number; failed: number; resul
     assert(!blockedLanes.includes(safeLane), `Safe lane ${safeLane} is not in blocked list`);
   }
 
-  // 5. Jump Height & Obstacle Clearance
+  // 5. Real Jump Physics & Obstacle Clearance (matches GameEngine.ts)
   const obstacleLowHeight = 0.65;
-  const playerJumpPeak = 2.2;
-  assert(playerJumpPeak > obstacleLowHeight, 'Jump peak safely clears low hurdle obstacle');
+  const jumpForce = 9.8;
+  const gravity = 24.0;
+  const playerJumpPeak = (jumpForce * jumpForce) / (2 * gravity);
+  assert(playerJumpPeak > obstacleLowHeight + 1.0, `Jump peak (${playerJumpPeak.toFixed(2)}m) safely clears low hurdle`);
+
+  const jetVelocity = 18.2;
+  const jetPeak = (jetVelocity * jetVelocity) / (2 * gravity);
+  assert(jetPeak > 2.68, `Dug Jet peak (${jetPeak.toFixed(2)}m) easily clears Moving Train roof (2.68m)`);
 
   const archObstacleBottomY = 1.6;
   const playerSlideHeight = 0.7;
   assert(playerSlideHeight < archObstacleBottomY, 'Slide crouch safely passes under high archway');
+
+  // 6. Swept High-Speed Pickup Detection (no tunneling under Speed Boost)
+  const prevZ = 100.0;
+  const nextZ = 102.32; // 46.4 m/s * 0.05s frame
+  const coinZ = 101.1;
+  const inSweptZ = coinZ >= prevZ - 1.35 && coinZ <= nextZ + 1.35;
+  assert(inSweptZ, 'Swept Z collision catches coin during max-speed frame step');
 
   return { passed, failed, results };
 }

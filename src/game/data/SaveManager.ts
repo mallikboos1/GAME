@@ -168,8 +168,17 @@ const DEFAULT_SAVE_DATA: SaveData = {
   },
 };
 
+function cloneDefaultSave(): SaveData {
+  return {
+    ...DEFAULT_SAVE_DATA,
+    unlockedCharacters: [...DEFAULT_UNLOCKED_IDS],
+    upgrades: { ...DEFAULT_SAVE_DATA.upgrades },
+    settings: { ...DEFAULT_SAVE_DATA.settings },
+  };
+}
+
 class SaveManagerService {
-  private currentSave: SaveData = DEFAULT_SAVE_DATA;
+  private currentSave: SaveData = cloneDefaultSave();
 
   constructor() {
     this.load();
@@ -182,19 +191,20 @@ class SaveManagerService {
         const parsed = JSON.parse(raw);
         // Merge with defaults to ensure all schema keys exist safely
         const existingUnlocked = Array.isArray(parsed.unlockedCharacters) ? parsed.unlockedCharacters : [];
+        const base = cloneDefaultSave();
         this.currentSave = {
-          ...DEFAULT_SAVE_DATA,
+          ...base,
           ...parsed,
           unlockedCharacters: Array.from(new Set([...DEFAULT_UNLOCKED_IDS, ...existingUnlocked])),
-          upgrades: { ...DEFAULT_SAVE_DATA.upgrades, ...(parsed.upgrades || {}) },
-          settings: { ...DEFAULT_SAVE_DATA.settings, ...(parsed.settings || {}) },
+          upgrades: { ...base.upgrades, ...(parsed.upgrades || {}) },
+          settings: { ...base.settings, ...(parsed.settings || {}) },
         };
       } else {
-        this.currentSave = { ...DEFAULT_SAVE_DATA };
+        this.currentSave = cloneDefaultSave();
         this.save();
       }
     } catch {
-      this.currentSave = { ...DEFAULT_SAVE_DATA };
+      this.currentSave = cloneDefaultSave();
     }
     return this.currentSave;
   }
@@ -304,7 +314,7 @@ class SaveManagerService {
   }
 
   public resetAllProgress() {
-    this.currentSave = { ...DEFAULT_SAVE_DATA };
+    this.currentSave = cloneDefaultSave();
     this.save();
   }
 }

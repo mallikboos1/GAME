@@ -18,6 +18,8 @@ import {
   getWaterBumpTexture,
   getWaterfallTexture,
   getWoodPlankTextures,
+  getYellowBrickTexture,
+  getSunlitDirtTexture,
 } from './RealisticTextures';
 
 function createProceduralNoiseCanvas(baseColor: string, noiseColor: string, detail: number = 64): HTMLCanvasElement {
@@ -560,7 +562,7 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     torso.add(backPortraitDisc);
   }
 
-  // Waist Belt / Jacket Hem
+  // Waist Belt / Jacket Hem + Explorer Utility Belt (buckle, leather hip pouch & canteen)
   const waistHem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.235, 0.24, 0.07, 18),
     charcoalJacketMat
@@ -568,6 +570,40 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
   waistHem.scale.set(1.12, 1.0, 0.8);
   waistHem.position.y = -0.3;
   torso.add(waistHem);
+
+  const leatherBeltMat = new THREE.MeshStandardMaterial({
+    color: 0x5c3419,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const utilityBelt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.246, 0.246, 0.055, 18),
+    leatherBeltMat
+  );
+  utilityBelt.scale.set(1.14, 1.0, 0.82);
+  utilityBelt.position.y = -0.335;
+  torso.add(utilityBelt);
+
+  const beltBuckle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.085, 0.068, 0.032),
+    silverMetalMat
+  );
+  beltBuckle.position.set(0, -0.335, 0.205);
+  torso.add(beltBuckle);
+
+  const hipPouch = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.11, 0.12),
+    leatherBeltMat
+  );
+  hipPouch.position.set(0.275, -0.36, -0.02);
+  torso.add(hipPouch);
+
+  const canteenMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.052, 0.052, 0.12, 10),
+    steelPlateMat
+  );
+  canteenMesh.position.set(-0.275, -0.37, 0.02);
+  torso.add(canteenMesh);
 
   // -------------------------------------------------------------
   // 2. Sculpted Lifelike 3D Head, Eyes, Whiskers, Forehead Protector & Spiky Golden Hair
@@ -1303,17 +1339,17 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     const stride = Math.sin(runFreq);
     const strideCos = Math.cos(runFreq);
 
-    // Subtle vertical spring bounce (2 peaks per cycle) & athletic forward lean
-    torso.position.y = 0.98 + Math.abs(Math.sin(runFreq)) * 0.085;
-    torso.rotation.x = 0.2 + Math.min(0.14, speedRatio * 0.08);
-    torso.rotation.y = stride * 0.14;
-    // Head stays level looking down the temple corridor
-    head.rotation.x = -0.16;
-    head.rotation.y = -stride * 0.08;
+    // Subtle vertical spring bounce (2 peaks per cycle) & athletic sprinter lean
+    torso.position.y = 0.98 + Math.abs(Math.sin(runFreq)) * 0.095;
+    torso.rotation.x = 0.24 + Math.min(0.16, speedRatio * 0.09);
+    torso.rotation.y = stride * 0.16;
+    // Head stays level looking down the route ahead
+    head.rotation.x = -0.2;
+    head.rotation.y = -stride * 0.1;
 
-    // Legs: hip swings forward (-X) and back (+X); knee bends naturally (+X) during lift & backswing!
-    leftLeg.rotation.x = -stride * 0.85;
-    rightLeg.rotation.x = stride * 0.85;
+    // Legs: hip swings forward (-X) and back (+X); athletic heel-kick & knee lift
+    leftLeg.rotation.x = -stride * 0.92;
+    rightLeg.rotation.x = stride * 0.92;
     leftKnee.rotation.x = Math.max(0.08, (strideCos * 0.5 + 0.5) * 1.35);
     rightKnee.rotation.x = Math.max(0.08, (-strideCos * 0.5 + 0.5) * 1.35);
     leftLeg.rotation.z = 0;
@@ -1583,14 +1619,15 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
 }
 
 // -------------------------------------------------------------
-// Procedural Track Segment Builder — 13-Route Endless Sequence
-// Jungle -> Water Route -> Tunnel -> Ocean -> Two-Way -> Water Bridge
-// -> Train Route -> Mountain -> Three-Way -> Forest -> Desert Canyon
-// -> Ice Glacier -> Volcano Lava -> Repeat
+// Procedural Track Segment Builder — 16-Route Multi-Directional Sequence
+// Includes River Log (crocodiles & lily pads), Yellow Brick, Sunlit Dirt Trail & 3-Way Junctions
 // -------------------------------------------------------------
 export const SEGMENTS_PER_ROUTE = 2;
 export const RUNNER_ROUTE_ORDER: RunnerRouteId[] = [
   'JUNGLE',
+  'RIVER_LOG',
+  'YELLOW_BRICK',
+  'SUNLIT_TRAIL',
   'WATER_ROUTE',
   'TUNNEL',
   'OCEAN',
@@ -1604,13 +1641,16 @@ export const RUNNER_ROUTE_ORDER: RunnerRouteId[] = [
   'ICE_GLACIER',
   'VOLCANO_LAVA',
 ];
-export const RUNNER_CYCLE_LENGTH = RUNNER_ROUTE_ORDER.length * SEGMENTS_PER_ROUTE; // 26 segments
+export const RUNNER_CYCLE_LENGTH = RUNNER_ROUTE_ORDER.length * SEGMENTS_PER_ROUTE; // 32 segments
 
 export const RUNNER_ROUTE_META: Record<
   RunnerRouteId,
   { routeName: string; nextRouteId: RunnerRouteId; nextRouteName: string }
 > = {
-  JUNGLE: { routeName: 'Jungle Route', nextRouteId: 'WATER_ROUTE', nextRouteName: 'Water Route' },
+  JUNGLE: { routeName: 'Jungle Route', nextRouteId: 'RIVER_LOG', nextRouteName: 'River Log Route' },
+  RIVER_LOG: { routeName: 'River Log Route', nextRouteId: 'YELLOW_BRICK', nextRouteName: 'Yellow Brick Road' },
+  YELLOW_BRICK: { routeName: 'Yellow Brick Road', nextRouteId: 'SUNLIT_TRAIL', nextRouteName: 'Sunlit Dirt Trail' },
+  SUNLIT_TRAIL: { routeName: 'Sunlit Dirt Trail', nextRouteId: 'WATER_ROUTE', nextRouteName: 'Water Route' },
   WATER_ROUTE: { routeName: 'Water Route', nextRouteId: 'TUNNEL', nextRouteName: 'Tunnel Route' },
   TUNNEL: { routeName: 'Tunnel Route', nextRouteId: 'OCEAN', nextRouteName: 'Ocean Route' },
   OCEAN: { routeName: 'Ocean Route', nextRouteId: 'TWO_WAY', nextRouteName: 'Two-Way Route' },
@@ -1979,6 +2019,54 @@ const sharedLavaCrackMat = new THREE.MeshBasicMaterial({
 });
 const sharedVolcanoSpireGeo = new THREE.ConeGeometry(3.6, 10.5, 5);
 
+// Shared Materials & Geometries for Reference-Inspired Routes (River Log, Yellow Brick, Sunlit Trail)
+const sharedYellowBrickMat = new THREE.MeshStandardMaterial({
+  map: getYellowBrickTexture(),
+  roughness: 0.62,
+  metalness: 0.08,
+});
+const sharedSunlitDirtMat = new THREE.MeshStandardMaterial({
+  map: getSunlitDirtTexture(),
+  roughness: 0.92,
+  metalness: 0.02,
+});
+const sharedMossLogDeckMat = new THREE.MeshStandardMaterial({
+  map: woodTexSet.map,
+  color: 0x6f7f38,
+  roughness: 0.88,
+});
+const sharedRiverWaterMat = new THREE.MeshPhysicalMaterial({
+  color: 0x22b8cf,
+  bumpMap: getWaterBumpTexture(),
+  bumpScale: 0.2,
+  roughness: 0.14,
+  metalness: 0.16,
+  clearcoat: 0.9,
+});
+const sharedLilyPadMat = new THREE.MeshStandardMaterial({
+  color: 0x4ade80,
+  roughness: 0.65,
+});
+const sharedLotusPinkMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+const sharedPurpleFlowerMat = new THREE.MeshStandardMaterial({
+  color: 0x7c3aed,
+  emissive: 0x3b0764,
+  emissiveIntensity: 0.25,
+  roughness: 0.65,
+});
+const sharedRedFlowerMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+const sharedCrocBodyMat = new THREE.MeshStandardMaterial({
+  color: 0x4d6b38,
+  roughness: 0.78,
+  metalness: 0.06,
+});
+const sharedLilyPadGeo = new THREE.CylinderGeometry(1.15, 1.15, 0.06, 10);
+const sharedLotusGeo = new THREE.ConeGeometry(0.32, 0.4, 6);
+const sharedFlowerGeo = new THREE.OctahedronGeometry(0.24, 0);
+const sharedCrocBodyGeo = new THREE.BoxGeometry(0.85, 0.42, 3.4);
+const sharedCrocSnoutGeo = new THREE.BoxGeometry(0.56, 0.26, 1.35);
+const sharedJunctionGoldMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
 export function buildTrackSegment(
   segmentIndex: number,
   length: number = 24.0,
@@ -1994,7 +2082,7 @@ export function buildTrackSegment(
   const swayingVines: Array<{ mesh: THREE.Object3D; phase: number; baseRotZ: number }> = [];
   const swayingCanopies: Array<{ group: THREE.Group; phase: number }> = [];
   const animatedMists: Array<{ mesh: THREE.Mesh; phase: number }> = [];
-  const animatedWaves: Array<{ mesh: THREE.Mesh; baseX: number; phase: number }> = [];
+  const animatedWaves: Array<{ mesh: THREE.Object3D; baseX: number; phase: number }> = [];
   const animatedBlinks: Array<{ mesh: THREE.Mesh; phase: number }> = [];
 
   // Continuous seamless height profile across each 3-segment route (0 at entry & exit boundaries!)
@@ -3064,6 +3152,183 @@ export function buildTrackSegment(
       volcanoArch.position.set(0, 0.15, -length * 0.44);
       group.add(volcanoArch);
     }
+
+    // =========================================================================
+    // ROUTE 14: RIVER LOG ROUTE (Turquoise River, Mossy Log Track, Lily Pads & Crocodiles)
+    // =========================================================================
+  } else if (routeId === 'RIVER_LOG') {
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(110.0, length), sharedRiverWaterMat);
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(0, -0.36, 0);
+    group.add(river);
+
+    // Wide mossy wooden log causeway running continuously down the river
+    const logDeck = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.44, length), sharedMossLogDeckMat);
+    logDeck.position.set(0, -0.22, 0);
+    logDeck.receiveShadow = true;
+    group.add(logDeck);
+
+    // Subtle aqua shoreline foam ribbons glowing alongside the log
+    for (const side of [-1, 1]) {
+      const edgeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, length), sharedCyanGlowMat);
+      edgeGlow.position.set(side * 4.22, -0.02, 0);
+      group.add(edgeGlow);
+
+      // Green Lily Pads + Pink Lotus Blossoms floating on the river
+      for (const lz of [-length * 0.34, 0, length * 0.32]) {
+        const padX = side * (6.2 + (lz === 0 ? 1.6 : 0));
+        const pad = new THREE.Mesh(sharedLilyPadGeo, sharedLilyPadMat);
+        pad.position.set(padX, -0.3, lz);
+        group.add(pad);
+
+        if (lz !== 0) {
+          const lotus = new THREE.Mesh(sharedLotusGeo, sharedLotusPinkMat);
+          lotus.position.set(padX, -0.1, lz);
+          group.add(lotus);
+        }
+      }
+
+      // Flanking Crocodile / Alligator lurking near the log edge
+      const croc = new THREE.Group();
+      const crocZ = side > 0 ? -length * 0.16 : length * 0.18;
+      croc.position.set(side * 5.25, -0.18, crocZ);
+      const body = new THREE.Mesh(sharedCrocBodyGeo, sharedCrocBodyMat);
+      croc.add(body);
+      const snout = new THREE.Mesh(sharedCrocSnoutGeo, sharedCrocBodyMat);
+      snout.position.set(0, -0.04, 2.15);
+      croc.add(snout);
+      const eyeL = new THREE.Mesh(sharedEyeGeo, sharedEyeMat);
+      eyeL.position.set(-0.22, 0.24, 1.3);
+      const eyeR = new THREE.Mesh(sharedEyeGeo, sharedEyeMat);
+      eyeR.position.set(0.22, 0.24, 1.3);
+      croc.add(eyeL, eyeR);
+      group.add(croc);
+      animatedWaves.push({ mesh: croc, baseX: side * 5.25, phase: segmentIndex + side });
+
+      // Lush Tropical Jungle Trees on the distant river bank
+      const tree = new THREE.Group();
+      tree.position.set(side * 12.2, -0.2, side > 0 ? length * 0.2 : -length * 0.2);
+      const tTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 5.2, 6), trunkMat);
+      tTrunk.position.y = 2.4;
+      tree.add(tTrunk);
+      const crown = new THREE.Mesh(sharedOakCrownGeo, sharedBroadleafMat);
+      crown.position.set(-side * 0.5, 5.4, 0);
+      crown.scale.set(1.5, 1.0, 1.4);
+      tree.add(crown);
+      group.add(tree);
+    }
+
+    // =========================================================================
+    // ROUTE 15: YELLOW BRICK ROAD (Golden Staggered Bricks, Emerald Grass, Purple Irises)
+    // =========================================================================
+  } else if (routeId === 'YELLOW_BRICK') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.42, length), sharedYellowBrickMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const grassFloor = new THREE.Mesh(new THREE.BoxGeometry(46.0, 0.34, length), sharedGrassTerrainMat);
+    grassFloor.position.set(0, -0.4, 0);
+    grassFloor.receiveShadow = true;
+    group.add(grassFloor);
+
+    for (const side of [-1, 1]) {
+      // Clusters of vibrant purple irises / wildflowers bordering the golden brick road
+      for (const fz of [-length * 0.38, -length * 0.12, length * 0.14, length * 0.36]) {
+        const irisGroup = new THREE.Group();
+        irisGroup.position.set(side * (4.65 + (fz > 0 ? 0.45 : 0)), 0.1, fz);
+        const blade = new THREE.Mesh(fernBladeGeo, fernMat);
+        blade.rotation.z = side * -0.25;
+        irisGroup.add(blade);
+        const blossom = new THREE.Mesh(sharedFlowerGeo, sharedPurpleFlowerMat);
+        blossom.position.set(0, 0.72, 0);
+        irisGroup.add(blossom);
+        group.add(irisGroup);
+      }
+
+      // Lush gnarled woodland trees framing the emerald road
+      for (const tz of [-length * 0.28, length * 0.25]) {
+        const tree = new THREE.Group();
+        tree.position.set(side * 7.8, 0, tz);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 5.2, 7), trunkMat);
+        trunk.position.y = 2.4;
+        tree.add(trunk);
+        const crown = new THREE.Mesh(sharedOakCrownGeo, sharedBroadleafMat);
+        crown.position.set(-side * 0.6, 5.6, 0);
+        crown.scale.set(1.45, 1.05, 1.35);
+        tree.add(crown);
+        group.add(tree);
+      }
+    }
+
+    // =========================================================================
+    // ROUTE 16: SUNLIT DIRT TRAIL (Warm Jungle Dirt, Lush Banks, Ferns, Mossy Logs)
+    // =========================================================================
+  } else if (routeId === 'SUNLIT_TRAIL') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.42, length), sharedSunlitDirtMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const grassFloor = new THREE.Mesh(new THREE.BoxGeometry(46.0, 0.36, length), sharedGrassTerrainMat);
+    grassFloor.position.set(0, -0.36, 0);
+    grassFloor.receiveShadow = true;
+    group.add(grassFloor);
+
+    for (const side of [-1, 1]) {
+      // Soft rolling grassy hillside banks hugging the sunlit dirt trail
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.15, length), sharedGrassTerrainMat);
+      bank.position.set(side * 6.4, 0.12, 0);
+      bank.rotation.z = side * -0.18;
+      group.add(bank);
+
+      // Tropical ferns & red jungle flowers along the banks
+      for (const fz of [-length * 0.36, -length * 0.08, length * 0.2, length * 0.4]) {
+        const fern = new THREE.Mesh(fernBladeGeo, fernMat);
+        fern.position.set(side * 4.55, 0.28, fz);
+        fern.rotation.x = 0.45;
+        fern.rotation.y = side * 0.7;
+        group.add(fern);
+
+        if (fz > 0) {
+          const bloom = new THREE.Mesh(sharedFlowerGeo, sharedRedFlowerMat);
+          bloom.position.set(side * 4.95, 0.38, fz + 0.45);
+          group.add(bloom);
+        }
+      }
+
+      // Mossy temple stone ruin peeking out from the jungle bank
+      const ruin = new THREE.Mesh(sharedBoulderGeo, sharedWallMat);
+      ruin.position.set(side * 8.4, 1.2, side > 0 ? -length * 0.2 : length * 0.18);
+      ruin.scale.set(1.5, 1.8, 1.4);
+      group.add(ruin);
+    }
+  }
+
+  // In-world 3-Way Junction Directional Arch Signpost at the end of every route
+  if (variantIndex === SEGMENTS_PER_ROUTE - 1 && routeId !== 'TUNNEL') {
+    const jz = length * 0.42;
+    const jy = getDeckY(jz);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.44, 0.45), sharedTunnelConcreteMat);
+    beam.position.set(0, jy + 4.95, jz);
+    group.add(beam);
+
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 5.1, 0.32), sharedTunnelConcreteMat);
+      post.position.set(side * 4.85, jy + 2.45, jz);
+      group.add(post);
+    }
+
+    // Glowing Left / Straight / Right Directional Arrows overhead
+    const arrowLeft = new THREE.Mesh(sharedChevronGeo, sharedEmeraldGlowMat);
+    arrowLeft.position.set(2.5, jy + 4.95, jz - 0.3);
+    arrowLeft.rotation.z = Math.PI / 2;
+    const arrowStraight = new THREE.Mesh(sharedChevronGeo, sharedJunctionGoldMat);
+    arrowStraight.position.set(0, jy + 4.95, jz - 0.3);
+    const arrowRight = new THREE.Mesh(sharedChevronGeo, sharedCyanGlowMat);
+    arrowRight.position.set(-2.5, jy + 4.95, jz - 0.3);
+    arrowRight.rotation.z = -Math.PI / 2;
+    group.add(arrowLeft, arrowStraight, arrowRight);
   }
 
   const animate = (time: number) => {

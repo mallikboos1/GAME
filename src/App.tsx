@@ -331,6 +331,21 @@ export default function App() {
       if (e.repeat) return;
 
       switch (e.key) {
+        case '1':
+          if (gameState === 'PLAYING') {
+            engineRef.current.chooseJunctionDirection('LEFT');
+          }
+          break;
+        case '2':
+          if (gameState === 'PLAYING') {
+            engineRef.current.chooseJunctionDirection('STRAIGHT');
+          }
+          break;
+        case '3':
+          if (gameState === 'PLAYING') {
+            engineRef.current.chooseJunctionDirection('RIGHT');
+          }
+          break;
         case 'ArrowLeft':
         case 'a':
         case 'A':
@@ -673,7 +688,7 @@ export default function App() {
           selectedRouteLabel={
             selectedRouteId
               ? `${RUNNER_ROUTE_META[selectedRouteId].routeName}${lockSelectedRoute ? ' (Only)' : ''}`
-              : 'All 13 Routes (Auto)'
+              : 'All 16 Routes (Auto)'
           }
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenDocs={() => setIsDocsOpen(true)}

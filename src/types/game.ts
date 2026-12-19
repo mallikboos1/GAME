@@ -131,7 +131,27 @@ export type RunnerRouteId =
   | 'FOREST'
   | 'DESERT_CANYON'
   | 'ICE_GLACIER'
-  | 'VOLCANO_LAVA';
+  | 'VOLCANO_LAVA'
+  | 'RIVER_LOG'
+  | 'YELLOW_BRICK'
+  | 'SUNLIT_TRAIL';
+
+export type JunctionDirection = 'LEFT' | 'STRAIGHT' | 'RIGHT';
+
+export interface JunctionOption {
+  direction: JunctionDirection;
+  routeId: RunnerRouteId;
+  routeName: string;
+  keyHint: string;
+}
+
+export interface JunctionOffer {
+  active: boolean;
+  chosenDirection: JunctionDirection | null;
+  timeRemaining: number;
+  maxTime: number;
+  options: [JunctionOption, JunctionOption, JunctionOption];
+}
 
 export interface RunnerRouteInfo {
   routeId: RunnerRouteId;
@@ -139,6 +159,7 @@ export interface RunnerRouteInfo {
   nextRouteName: string;
   progress: number;
   bannerMessage: string | null;
+  junction?: JunctionOffer | null;
 }
 
 export interface RunSummary {

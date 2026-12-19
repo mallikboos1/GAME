@@ -59,8 +59,12 @@ export const HUD: React.FC<HUDProps> = ({
   onSlide,
 }) => {
   const routeAccent =
-    routeInfo?.routeId === 'WATER_ROUTE'
+    routeInfo?.routeId === 'WATER_ROUTE' || routeInfo?.routeId === 'RIVER_LOG'
       ? 'bg-cyan-300'
+      : routeInfo?.routeId === 'YELLOW_BRICK'
+      ? 'bg-yellow-400'
+      : routeInfo?.routeId === 'SUNLIT_TRAIL'
+      ? 'bg-amber-300'
       : routeInfo?.routeId === 'TUNNEL'
       ? 'bg-slate-400'
       : routeInfo?.routeId === 'OCEAN'

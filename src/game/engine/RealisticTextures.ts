@@ -1027,3 +1027,84 @@ export function getCloudTexture(): THREE.CanvasTexture {
   return cachedCloudTex;
 }
 
+// -------------------------------------------------------------
+// Yellow Brick Road Texture (emerald-bordered golden staggered bricks)
+// -------------------------------------------------------------
+let cachedYellowBrickTex: THREE.CanvasTexture | null = null;
+export function getYellowBrickTexture(): THREE.CanvasTexture {
+  if (cachedYellowBrickTex) return cachedYellowBrickTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(88123);
+
+  ctx.fillStyle = '#5c4b14';
+  ctx.fillRect(0, 0, size, size);
+
+  const rows = 8;
+  const cols = 4;
+  const rh = size / rows;
+  const cw = size / cols;
+  const gap = 3;
+
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + off + gap * 0.5;
+      const y = r * rh + gap * 0.5;
+      const w = cw - gap;
+      const h = rh - gap;
+      const lum = Math.floor(rand() * 30);
+      const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+      grad.addColorStop(0, `rgb(255, ${222 + Math.floor(lum * 0.7)}, ${48 + lum})`);
+      grad.addColorStop(1, `rgb(${215 + Math.floor(lum * 0.6)}, ${170 + lum}, ${20 + Math.floor(lum * 0.5)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  cachedYellowBrickTex = configureColorTex(new THREE.CanvasTexture(canvas), 2, 4);
+  return cachedYellowBrickTex;
+}
+
+// -------------------------------------------------------------
+// Sunlit Jungle Dirt Trail Texture (worn tracks + warm pebbles)
+// -------------------------------------------------------------
+let cachedSunlitDirtTex: THREE.CanvasTexture | null = null;
+export function getSunlitDirtTexture(): THREE.CanvasTexture {
+  if (cachedSunlitDirtTex) return cachedSunlitDirtTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(54321);
+
+  const grad = ctx.createLinearGradient(0, 0, size, 0);
+  grad.addColorStop(0, '#9c834c');
+  grad.addColorStop(0.2, '#c8a96e');
+  grad.addColorStop(0.5, '#d6ba80');
+  grad.addColorStop(0.8, '#c5a468');
+  grad.addColorStop(1, '#987e46');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.fillStyle = 'rgba(130, 102, 54, 0.22)';
+  ctx.fillRect(size * 0.22, 0, size * 0.09, size);
+  ctx.fillRect(size * 0.69, 0, size * 0.09, size);
+
+  for (let i = 0; i < 420; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const pr = 1 + rand() * 2.8;
+    ctx.fillStyle = rand() > 0.45 ? 'rgba(245, 224, 170, 0.35)' : 'rgba(110, 84, 42, 0.28)';
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  cachedSunlitDirtTex = configureColorTex(new THREE.CanvasTexture(canvas), 1, 3);
+  return cachedSunlitDirtTex;
+}
+
+
