@@ -13,6 +13,7 @@ import {
   Sun,
   Moon,
   Users,
+  Compass,
 } from 'lucide-react';
 import { BeastState, CharacterDef, PowerUpState, RunnerRouteInfo } from '../types/game';
 
@@ -29,6 +30,7 @@ interface HUDProps {
   isNight: boolean;
   onCycleTimeOfDay: () => void;
   onOpenCharacters: () => void;
+  onOpenRoutes: () => void;
   onPause: () => void;
   onMoveLeft: () => void;
   onMoveRight: () => void;
@@ -49,6 +51,7 @@ export const HUD: React.FC<HUDProps> = ({
   isNight,
   onCycleTimeOfDay,
   onOpenCharacters,
+  onOpenRoutes,
   onPause,
   onMoveLeft,
   onMoveRight,
@@ -74,6 +77,12 @@ export const HUD: React.FC<HUDProps> = ({
       ? 'bg-indigo-400'
       : routeInfo?.routeId === 'FOREST'
       ? 'bg-lime-400'
+      : routeInfo?.routeId === 'DESERT_CANYON'
+      ? 'bg-orange-400'
+      : routeInfo?.routeId === 'ICE_GLACIER'
+      ? 'bg-cyan-200'
+      : routeInfo?.routeId === 'VOLCANO_LAVA'
+      ? 'bg-rose-500'
       : 'bg-emerald-400';
 
   return (
@@ -109,9 +118,16 @@ export const HUD: React.FC<HUDProps> = ({
               Speed: <span className="text-amber-400 font-bold">{speed}</span> m/s
             </div>
             {routeInfo && (
-              <div className="bg-slate-950/80 border border-slate-800/90 rounded-lg px-2.5 py-1.5 w-48 shadow-lg">
+              <button
+                onClick={onOpenRoutes}
+                className="text-left bg-slate-950/85 hover:bg-slate-900 border border-slate-700/90 hover:border-amber-400/60 rounded-lg px-2.5 py-1.5 w-48 shadow-lg transition cursor-pointer"
+                title="Click to Change Route"
+              >
                 <div className="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-white">
-                  <span>{routeInfo.routeName}</span>
+                  <span className="flex items-center gap-1 truncate">
+                    <Compass size={11} className="text-amber-400 shrink-0" />
+                    {routeInfo.routeName}
+                  </span>
                   <span className="text-slate-400 font-normal">{Math.round(routeInfo.progress * 100)}%</span>
                 </div>
                 <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden my-1">
@@ -123,7 +139,7 @@ export const HUD: React.FC<HUDProps> = ({
                 <div className="text-[10px] text-slate-400 tracking-wide">
                   Next: <span className="text-slate-200 font-semibold">{routeInfo.nextRouteName}</span>
                 </div>
-              </div>
+              </button>
             )}
 
             {/* Compact corner-only Beast / Wall-Hit indicator (never blocks center track view) */}

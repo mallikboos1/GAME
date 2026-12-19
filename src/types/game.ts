@@ -128,7 +128,10 @@ export type RunnerRouteId =
   | 'TRAIN_ROUTE'
   | 'MOUNTAIN'
   | 'THREE_WAY'
-  | 'FOREST';
+  | 'FOREST'
+  | 'DESERT_CANYON'
+  | 'ICE_GLACIER'
+  | 'VOLCANO_LAVA';
 
 export interface RunnerRouteInfo {
   routeId: RunnerRouteId;

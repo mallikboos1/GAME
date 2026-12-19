@@ -14,12 +14,14 @@ import {
   ExploreState,
   GameState,
   PowerUpState,
+  RunnerRouteId,
   RunnerRouteInfo,
   RunSummary,
   SaveData,
   TimeOfDayPreset,
   WeatherType,
 } from './types/game';
+import { RUNNER_ROUTE_META } from './game/engine/ProceduralAssets';
 import { HUD } from './components/HUD';
 import { ExploreHUD } from './components/ExploreHUD';
 import { MainMenu } from './components/MainMenu';
@@ -27,6 +29,7 @@ import { PauseModal } from './components/PauseModal';
 import { GameOverModal } from './components/GameOverModal';
 import { ShopModal } from './components/ShopModal';
 import { CharacterSelectModal } from './components/CharacterSelectModal';
+import { RouteSelectModal } from './components/RouteSelectModal';
 import { SettingsModal } from './components/SettingsModal';
 import { DocsViewerModal } from './components/DocsViewerModal';
 import { AuthModal } from './components/AuthModal';
@@ -113,6 +116,9 @@ export default function App() {
   // Active Modals
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isCharSelectOpen, setIsCharSelectOpen] = useState(false);
+  const [isRouteSelectOpen, setIsRouteSelectOpen] = useState(false);
+  const [selectedRouteId, setSelectedRouteId] = useState<RunnerRouteId | null>(null);
+  const [lockSelectedRoute, setLockSelectedRoute] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isDocsOpen, setIsDocsOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -234,10 +240,11 @@ export default function App() {
   // Keyboard Event Listeners (Both Endless Runner & Open-World Free Explore)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isShopOpen || isCharSelectOpen || isSettingsOpen || isDocsOpen || isAuthOpen) {
+      if (isShopOpen || isCharSelectOpen || isRouteSelectOpen || isSettingsOpen || isDocsOpen || isAuthOpen) {
         if (e.key === 'Escape') {
           setIsShopOpen(false);
           setIsCharSelectOpen(false);
+          setIsRouteSelectOpen(false);
           setIsSettingsOpen(false);
           setIsDocsOpen(false);
           setIsAuthOpen(false);
@@ -414,7 +421,7 @@ export default function App() {
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [gameState, isShopOpen, isCharSelectOpen, isSettingsOpen, isDocsOpen, isAuthOpen]);
+  }, [gameState, isShopOpen, isCharSelectOpen, isRouteSelectOpen, isSettingsOpen, isDocsOpen, isAuthOpen]);
 
   // Pointer Drag Orbit Camera + Click Attack / Right-Click Block in Battle World
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -491,8 +498,33 @@ export default function App() {
 
   // Actions
   const handleStartRun = useCallback(() => {
+    engineRef.current?.setRoutePreference(selectedRouteId, lockSelectedRoute);
     engineRef.current?.startRun();
+  }, [selectedRouteId, lockSelectedRoute]);
+
+  const handleSelectRoute = useCallback((routeId: RunnerRouteId | null, lockRoute: boolean) => {
+    setSelectedRouteId(routeId);
+    setLockSelectedRoute(Boolean(routeId && lockRoute));
+    engineRef.current?.setRoutePreference(routeId, lockRoute);
   }, []);
+
+  const handleApplyAndPlayRoute = useCallback(
+    (routeId: RunnerRouteId | null, lockRoute: boolean) => {
+      setSelectedRouteId(routeId);
+      setLockSelectedRoute(Boolean(routeId && lockRoute));
+      setIsRouteSelectOpen(false);
+      if (gameState === 'PLAYING' || gameState === 'PAUSED' || gameState === 'COUNTDOWN') {
+        engineRef.current?.switchRouteMidRun(routeId, lockRoute);
+        if (gameState === 'PAUSED') {
+          engineRef.current?.resumeGame();
+        }
+      } else {
+        engineRef.current?.setRoutePreference(routeId, lockRoute);
+        engineRef.current?.startRun();
+      }
+    },
+    [gameState]
+  );
 
   const handleStartExplore = useCallback(() => {
     engineRef.current?.startExploreMode();
@@ -637,6 +669,12 @@ export default function App() {
           onCycleWeather={handleCycleWeather}
           onOpenShop={() => setIsShopOpen(true)}
           onOpenCharacters={() => setIsCharSelectOpen(true)}
+          onOpenRoutes={() => setIsRouteSelectOpen(true)}
+          selectedRouteLabel={
+            selectedRouteId
+              ? `${RUNNER_ROUTE_META[selectedRouteId].routeName}${lockSelectedRoute ? ' (Only)' : ''}`
+              : 'All 13 Routes (Auto)'
+          }
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenDocs={() => setIsDocsOpen(true)}
           onOpenAuth={handleOpenAuth}
@@ -700,6 +738,12 @@ export default function App() {
             }
             setIsCharSelectOpen(true);
           }}
+          onOpenRoutes={() => {
+            if (gameState === 'PLAYING') {
+              engineRef.current?.pauseGame();
+            }
+            setIsRouteSelectOpen(true);
+          }}
           onPause={handlePause}
           onMoveLeft={() => engineRef.current?.moveLeft()}
           onMoveRight={() => engineRef.current?.moveRight()}
@@ -716,6 +760,7 @@ export default function App() {
           onMainMenu={handleMainMenu}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenCharacters={() => setIsCharSelectOpen(true)}
+          onOpenRoutes={() => setIsRouteSelectOpen(true)}
         />
       )}
 
@@ -746,6 +791,17 @@ export default function App() {
           onClose={() => setIsCharSelectOpen(false)}
           onSelect={handleSelectCharacter}
           onUnlock={handleUnlockCharacter}
+        />
+      )}
+
+      {isRouteSelectOpen && (
+        <RouteSelectModal
+          selectedRouteId={selectedRouteId}
+          lockRoute={lockSelectedRoute}
+          isMidRun={gameState === 'PLAYING' || gameState === 'PAUSED' || gameState === 'COUNTDOWN'}
+          onSelectRoute={handleSelectRoute}
+          onPlayNow={handleApplyAndPlayRoute}
+          onClose={() => setIsRouteSelectOpen(false)}
         />
       )}
 

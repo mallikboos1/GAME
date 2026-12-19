@@ -43,10 +43,11 @@ Use this graph file whenever an update or bugfix is requested. Find the matching
 │   │
 │   ├── components/                          # Decoupled React UI overlays
 │   │   ├── MainMenu.tsx                     # Home screen ("RUN NOW" + "BATTLE WORLD" + Sky/Weather/Shop)
-│   │   ├── HUD.tsx                          # Endless Runner ("RUN NOW") HUD + 10-Route bar + Hero switcher + Beast warning
+│   │   ├── HUD.tsx                          # Endless Runner ("RUN NOW") HUD + 13-Route clickable bar + Hero switcher
 │   │   ├── ExploreHUD.tsx                   # Battle World ("EXPLORING") HUD: HP, Stamina, Wave, Hero switcher, Controls
 │   │   ├── GameOverModal.tsx                # Dual-mode Game Over (Runner Beast/Trap OR Battle Defeat)
-│   │   ├── PauseModal.tsx                   # Runner Pause overlay + Change Character button
+│   │   ├── PauseModal.tsx                   # Runner Pause overlay + Change Route & Change Character buttons
+│   │   ├── RouteSelectModal.tsx             # 13-Route picker (Auto Rotate, Start Here, or Lock Single Route)
 │   │   ├── ShopModal.tsx                    # Power-up upgrades store
 │   │   ├── CharacterSelectModal.tsx         # 6-Character roster skins, initials badges & perks selector
 │   │   ├── SettingsModal.tsx                # Audio volume, mute, swipe sensitivity, reset save
@@ -66,10 +67,10 @@ Use this graph file whenever an update or bugfix is requested. Find the matching
 │       ├── tests/
 │       │   └── gameRules.test.ts            # Unit tests for core rules
 │       └── engine/                          # Three.js 3D Engine & World Modules
-│           ├── GameEngine.ts                # Core WebGL loop, mode switcher, 10-Route Runner + Battle World physics
+│           ├── GameEngine.ts                # Core WebGL loop, 13-Route Runner (pooled + route select) & Battle World physics
 │           ├── BattleWorldManager.ts        # Battle World enemies AI, HP/Stamina, Sword/Block/Death, Waves
 │           ├── OpenWorldBuilder.ts          # Sunstone Island terrain, ocean, bridges, village, colliders
-│           ├── ProceduralAssets.ts          # 3D Hero, Sword/Slash VFX, Beast, 10-Route segments, Dug Jet & Trains
+│           ├── ProceduralAssets.ts          # 3D Hero, Sword/Slash VFX, Beast, 13-Route segments, Dug Jet & Trains
 │           ├── SkyAndWaterSystem.ts         # Day/Sunset/Night sky dome, sun/moon, clouds, wind & rain
 │           └── RealisticTextures.ts         # Procedural canvas textures (sand, grass, stone, bark, water)
 │
@@ -169,7 +170,7 @@ flowchart LR
 | **Battle World Combat, Enemies, HP, Death, Game Over** | `src/game/engine/BattleWorldManager.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/components/ExploreHUD.tsx`<br>`src/components/GameOverModal.tsx`<br>`src/App.tsx`<br>`src/types/game.ts` | `BattleWorldManager`, `ISLAND_ENEMY_SPAWNS`, `hp`, `maxHp`, `playerDead`, `playerDied`, `isBattleDying`, `triggerBattleGameOver`, `performPlayerAttack`, `setBlocking`, `BattleWorldStats`, `BATTLE_DEFEAT` |
 | **3D Player Model, Sword, Slash VFX, Death & Run Animations** | `src/game/engine/ProceduralAssets.ts`<br>`src/game/engine/GameEngine.ts` | `buildCharacterModel`, `CharacterModelInstance`, `animateRun`, `animateLocomotion`, `animateCombatLayer`, `setCombatGearVisible`, `triggerAttackAnim`, `setDead`, `animateDeath`, `buildBeastModel` |
 | **Sunstone Island Environment (Bridges, Ocean, Beach, Village, Collisions)** | `src/game/engine/OpenWorldBuilder.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/game/engine/RealisticTextures.ts` | `buildOpenWorld`, `OpenWorldInstance`, `sampleSurface`, `resolveCollision`, `WalkableDeck`, `SolidCollider`, `WorldInteractable`, `SurfaceType` |
-| **Endless Runner (`RUN NOW`), 10 Routes, Dug Jet, Tunnel, Forks, Trains** | `src/game/engine/GameEngine.ts`<br>`src/game/engine/ProceduralAssets.ts`<br>`src/components/HUD.tsx`<br>`src/types/game.ts` | `startRun`, `updateRunnerGameplay`, `RUNNER_ROUTE_ORDER`, `RUNNER_ROUTE_META`, `SEGMENTS_PER_ROUTE`, `WATER_ROUTE`, `TUNNEL`, `TWO_WAY`, `THREE_WAY`, `TRAIN_ROUTE`, `JET_PAD`, `MOVING_TRAIN`, `buildTrackSegment`, `buildObstacle`, `updateObstacleCollisions`, `updateBeastPursuit`, `triggerBeastCatch` |
+| **Endless Runner (`RUN NOW`), 13 Routes, Route Selector, Dug Jet, Trains** | `src/game/engine/GameEngine.ts`<br>`src/game/engine/ProceduralAssets.ts`<br>`src/components/RouteSelectModal.tsx`<br>`src/components/HUD.tsx`<br>`src/types/game.ts` | `RUNNER_ROUTE_ORDER`, `RUNNER_ROUTE_META`, `DESERT_CANYON`, `ICE_GLACIER`, `VOLCANO_LAVA`, `setRoutePreference`, `switchRouteMidRun`, `lockedRoutePool`, `RouteSelectModal`, `JET_PAD`, `MOVING_TRAIN`, `acquireObstacle`, `acquireCoin` |
 | **Sky, Day/Night Cycle, Clouds, Sunlight, Weather, Rain, Wind** | `src/game/engine/SkyAndWaterSystem.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/components/MainMenu.tsx`<br>`src/components/ExploreHUD.tsx` | `SkyAndWaterSystem`, `TimeOfDayPreset`, `WeatherType`, `cycleTimeOfDayPreset`, `cycleWeatherPreset`, `rainIntensity`, `windStrength`, `isNight` |
 | **Textures & Realistic Materials** | `src/game/engine/RealisticTextures.ts` | `getRoadTextures`, `getGrassTerrainTextures`, `getSandTextures`, `getWaterBumpTexture`, `getBarkTextures`, `getWallTextures`, `getRockTextures`, `getWoodPlankTextures`, `getCloudTexture` |
 | **Audio, SFX, Jet Boost, Train Horn, Footsteps, Sword Slash, Music** | `src/game/audio/SoundEffects.ts` | `SoundEffects`, `playJump`, `playJetBoost`, `playTrainHorn`, `playSlide`, `playFootstep`, `playSwordSlash`, `playEnemyHit`, `playBlockParry`, `playVictoryWave`, `playBeastRoar`, `playCrash`, `startJungleAmbient` |

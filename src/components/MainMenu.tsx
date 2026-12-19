@@ -19,6 +19,7 @@ import {
   CloudRain,
   Wind,
   CloudSun,
+  Compass,
 } from 'lucide-react';
 import { AuthUser, CharacterDef, SaveData, TimeOfDayPreset, WeatherType } from '../types/game';
 
@@ -38,6 +39,8 @@ interface MainMenuProps {
   onCycleWeather: () => void;
   onOpenShop: () => void;
   onOpenCharacters: () => void;
+  onOpenRoutes: () => void;
+  selectedRouteLabel: string;
   onOpenSettings: () => void;
   onOpenDocs: () => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
@@ -60,6 +63,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onCycleWeather,
   onOpenShop,
   onOpenCharacters,
+  onOpenRoutes,
+  selectedRouteLabel,
   onOpenSettings,
   onOpenDocs,
   onOpenAuth,
@@ -227,10 +232,19 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </div>
 
         {/* Secondary Navigation Row */}
-        <div className="grid grid-cols-4 gap-2 w-full">
+        <div className="grid grid-cols-5 gap-2 w-full">
+          <button
+            onClick={onOpenRoutes}
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-amber-500/40 rounded-xl text-amber-200 hover:text-white transition cursor-pointer text-[11px] font-semibold"
+            title={`Current Route: ${selectedRouteLabel}`}
+          >
+            <Compass size={18} className="text-amber-400" />
+            <span>Routes</span>
+          </button>
+
           <button
             onClick={onOpenCharacters}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-[11px] font-semibold"
           >
             <Users size={18} className="text-amber-400" />
             <span>Explorers</span>
@@ -238,7 +252,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <button
             onClick={onOpenShop}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-[11px] font-semibold"
           >
             <ShoppingBag size={18} className="text-amber-400" />
             <span>Upgrades</span>
@@ -246,7 +260,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <button
             onClick={onOpenSettings}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-[11px] font-semibold"
           >
             <Settings size={18} className="text-amber-400" />
             <span>Settings</span>
@@ -254,7 +268,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <button
             onClick={onOpenDocs}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-xs font-semibold"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 rounded-xl text-slate-300 hover:text-white transition cursor-pointer text-[11px] font-semibold"
           >
             <BookOpen size={18} className="text-emerald-400" />
             <span>Manual</span>

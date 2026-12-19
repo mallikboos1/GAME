@@ -1583,9 +1583,10 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
 }
 
 // -------------------------------------------------------------
-// Procedural Track Segment Builder — 10-Route Endless Sequence
+// Procedural Track Segment Builder — 13-Route Endless Sequence
 // Jungle -> Water Route -> Tunnel -> Ocean -> Two-Way -> Water Bridge
-// -> Train Route -> Mountain -> Three-Way -> Forest -> Repeat
+// -> Train Route -> Mountain -> Three-Way -> Forest -> Desert Canyon
+// -> Ice Glacier -> Volcano Lava -> Repeat
 // -------------------------------------------------------------
 export const SEGMENTS_PER_ROUTE = 2;
 export const RUNNER_ROUTE_ORDER: RunnerRouteId[] = [
@@ -1599,8 +1600,11 @@ export const RUNNER_ROUTE_ORDER: RunnerRouteId[] = [
   'MOUNTAIN',
   'THREE_WAY',
   'FOREST',
+  'DESERT_CANYON',
+  'ICE_GLACIER',
+  'VOLCANO_LAVA',
 ];
-export const RUNNER_CYCLE_LENGTH = RUNNER_ROUTE_ORDER.length * SEGMENTS_PER_ROUTE; // 20 segments
+export const RUNNER_CYCLE_LENGTH = RUNNER_ROUTE_ORDER.length * SEGMENTS_PER_ROUTE; // 26 segments
 
 export const RUNNER_ROUTE_META: Record<
   RunnerRouteId,
@@ -1615,7 +1619,10 @@ export const RUNNER_ROUTE_META: Record<
   TRAIN_ROUTE: { routeName: 'Train Route', nextRouteId: 'MOUNTAIN', nextRouteName: 'Mountain Route' },
   MOUNTAIN: { routeName: 'Mountain Route', nextRouteId: 'THREE_WAY', nextRouteName: 'Three-Way Route' },
   THREE_WAY: { routeName: 'Three-Way Route', nextRouteId: 'FOREST', nextRouteName: 'Forest Route' },
-  FOREST: { routeName: 'Forest Route', nextRouteId: 'JUNGLE', nextRouteName: 'Jungle Route' },
+  FOREST: { routeName: 'Forest Route', nextRouteId: 'DESERT_CANYON', nextRouteName: 'Desert Canyon' },
+  DESERT_CANYON: { routeName: 'Desert Canyon', nextRouteId: 'ICE_GLACIER', nextRouteName: 'Ice Glacier' },
+  ICE_GLACIER: { routeName: 'Ice Glacier', nextRouteId: 'VOLCANO_LAVA', nextRouteName: 'Volcano Lava' },
+  VOLCANO_LAVA: { routeName: 'Volcano Lava', nextRouteId: 'JUNGLE', nextRouteName: 'Jungle Route' },
 };
 
 export function getRouteSpecForSegment(segmentIndex: number): {
@@ -1907,6 +1914,70 @@ const sharedDividerPostGeo = new THREE.BoxGeometry(0.46, 0.95, 24.0);
 const sharedSignalLampGeo = new THREE.SphereGeometry(0.18, 10, 10);
 const sharedChevronGeo = new THREE.ConeGeometry(0.32, 0.55, 3);
 sharedChevronGeo.rotateX(Math.PI / 2);
+
+// Shared PBR Materials & Geometries for Desert Canyon, Ice Glacier & Volcano Lava Routes
+const sharedDesertRoadMat = new THREE.MeshStandardMaterial({
+  map: roadTexSet.map,
+  bumpMap: roadTexSet.bumpMap,
+  bumpScale: 0.06,
+  color: 0xd97736,
+  roughness: 0.9,
+  metalness: 0.04,
+});
+const sharedCanyonRockMat = new THREE.MeshStandardMaterial({
+  map: rockTexSet.map,
+  bumpMap: rockTexSet.bumpMap,
+  bumpScale: 0.14,
+  color: 0xb4532a,
+  roughness: 0.92,
+  metalness: 0.05,
+});
+const sharedCactusMat = new THREE.MeshStandardMaterial({
+  color: 0x3f7d3a,
+  roughness: 0.85,
+});
+const sharedDesertButteGeo = new THREE.CylinderGeometry(3.2, 5.2, 8.5, 6);
+const sharedCactusTrunkGeo = new THREE.CylinderGeometry(0.24, 0.28, 2.5, 6);
+const sharedCactusArmGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.95, 6);
+
+const sharedIceDeckMat = new THREE.MeshPhysicalMaterial({
+  map: roadTexSet.map,
+  color: 0xbae6fd,
+  roughness: 0.14,
+  metalness: 0.18,
+  clearcoat: 0.92,
+});
+const sharedSnowFloorMat = new THREE.MeshStandardMaterial({
+  color: 0xe0f2fe,
+  roughness: 0.82,
+  metalness: 0.05,
+});
+const sharedGlacierMat = new THREE.MeshPhysicalMaterial({
+  color: 0x38bdf8,
+  emissive: 0x0c4a6e,
+  emissiveIntensity: 0.22,
+  roughness: 0.18,
+  metalness: 0.22,
+  clearcoat: 0.85,
+});
+const sharedIceSpireGeo = new THREE.ConeGeometry(2.1, 7.6, 5);
+const sharedIceCrystalGeo = new THREE.OctahedronGeometry(0.55, 0);
+
+const sharedObsidianDeckMat = new THREE.MeshStandardMaterial({
+  map: rockTexSet.map,
+  bumpMap: rockTexSet.bumpMap,
+  bumpScale: 0.1,
+  color: 0x262626,
+  roughness: 0.72,
+  metalness: 0.28,
+});
+const sharedLavaSeaMat = new THREE.MeshBasicMaterial({
+  color: 0xff5a1f,
+});
+const sharedLavaCrackMat = new THREE.MeshBasicMaterial({
+  color: 0xfbbf24,
+});
+const sharedVolcanoSpireGeo = new THREE.ConeGeometry(3.6, 10.5, 5);
 
 export function buildTrackSegment(
   segmentIndex: number,
@@ -2847,6 +2918,152 @@ export function buildTrackSegment(
       crossArm.position.set(0, 5.95, gz);
       group.add(crossArm);
     }
+
+    // =========================================================================
+    // ROUTE 11: DESERT CANYON (Terracotta Road, Red-Rock Buttes, Cacti, Sand)
+    // =========================================================================
+  } else if (routeId === 'DESERT_CANYON') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.42, length), sharedDesertRoadMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const sandFloor = new THREE.Mesh(new THREE.BoxGeometry(46.0, 0.34, length), sharedSandBeachMat);
+    sandFloor.position.set(0, -0.44, 0);
+    sandFloor.receiveShadow = true;
+    group.add(sandFloor);
+
+    const curbGeo = new THREE.BoxGeometry(0.95, 0.42, length);
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(curbGeo, sharedCanyonRockMat);
+      curb.position.set(side * 4.5, 0.12, 0);
+      curb.receiveShadow = true;
+      group.add(curb);
+
+      // Towering Red-Rock Canyon Buttes
+      for (const bz of [-length * 0.28, length * 0.26]) {
+        const butte = new THREE.Mesh(sharedDesertButteGeo, sharedCanyonRockMat);
+        butte.position.set(side * (9.8 + (bz > 0 ? 1.4 : 0)), 3.2, bz);
+        butte.scale.set(1.15, bz > 0 ? 1.15 : 0.9, 1.05);
+        group.add(butte);
+      }
+
+      // Desert Saguaro Cacti flanking the track
+      const cactus = new THREE.Group();
+      cactus.position.set(side * 5.65, 0, side > 0 ? -length * 0.18 : length * 0.14);
+      const trunk = new THREE.Mesh(sharedCactusTrunkGeo, sharedCactusMat);
+      trunk.position.y = 1.25;
+      cactus.add(trunk);
+      const armL = new THREE.Mesh(sharedCactusArmGeo, sharedCactusMat);
+      armL.position.set(-0.42, 1.55, 0);
+      armL.rotation.z = Math.PI * 0.38;
+      cactus.add(armL);
+      const armR = new THREE.Mesh(sharedCactusArmGeo, sharedCactusMat);
+      armR.position.set(0.42, 1.25, 0);
+      armR.rotation.z = -Math.PI * 0.38;
+      cactus.add(armR);
+      group.add(cactus);
+
+      addLanternOrTorch(side * 4.65, 0.15, 0, side, segmentIndex + side, true);
+    }
+
+    if (variantIndex === 0) {
+      const canyonArch = new THREE.Mesh(sharedTunnelRibGeo, sharedCanyonRockMat);
+      canyonArch.position.set(0, 0.2, -length * 0.42);
+      canyonArch.scale.set(1.05, 0.95, 1.8);
+      group.add(canyonArch);
+    }
+
+    // =========================================================================
+    // ROUTE 12: ICE GLACIER (Crystal Ice Deck, Glacier Spires, Snow Floor)
+    // =========================================================================
+  } else if (routeId === 'ICE_GLACIER') {
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.42, length), sharedIceDeckMat);
+    road.position.y = -0.21;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const snowFloor = new THREE.Mesh(new THREE.BoxGeometry(48.0, 0.34, length), sharedSnowFloorMat);
+    snowFloor.position.set(0, -0.44, 0);
+    snowFloor.receiveShadow = true;
+    group.add(snowFloor);
+
+    const curbGeo = new THREE.BoxGeometry(0.85, 0.38, length);
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(curbGeo, sharedGlacierMat);
+      curb.position.set(side * 4.45, 0.12, 0);
+      group.add(curb);
+
+      // Jagged Blue Glacier Spires
+      for (const iz of [-length * 0.34, 0, length * 0.34]) {
+        const spire = new THREE.Mesh(sharedIceSpireGeo, sharedGlacierMat);
+        spire.position.set(side * (7.2 + (iz === 0 ? 1.8 : 0)), 3.2, iz);
+        spire.rotation.z = side * -0.14;
+        spire.scale.set(1.0, iz === 0 ? 1.25 : 0.92, 1.0);
+        group.add(spire);
+      }
+
+      // Pulsing Cyan Aurora Crystals along the edge
+      const crystal = new THREE.Mesh(sharedIceCrystalGeo, sharedCyanGlowMat);
+      crystal.position.set(side * 4.75, 1.15, side > 0 ? length * 0.2 : -length * 0.2);
+      group.add(crystal);
+      animatedMists.push({ mesh: crystal, phase: segmentIndex + side });
+    }
+
+    if (variantIndex === 0) {
+      const iceArch = new THREE.Mesh(sharedTunnelRibGeo, sharedGlacierMat);
+      iceArch.position.set(0, 0.2, -length * 0.42);
+      group.add(iceArch);
+    }
+
+    // =========================================================================
+    // ROUTE 13: VOLCANO LAVA (Obsidian Bridge Over Molten Lava & Basalt Spires)
+    // =========================================================================
+  } else if (routeId === 'VOLCANO_LAVA') {
+    const lavaSea = new THREE.Mesh(new THREE.PlaneGeometry(110.0, length), sharedLavaSeaMat);
+    lavaSea.rotation.x = -Math.PI / 2;
+    lavaSea.position.set(0, -0.52, 0);
+    group.add(lavaSea);
+
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.44, length), sharedObsidianDeckMat);
+    road.position.y = -0.22;
+    road.receiveShadow = true;
+    group.add(road);
+
+    const curbGeo = new THREE.BoxGeometry(0.82, 0.42, length);
+    const glowStripGeo = new THREE.BoxGeometry(0.18, 0.08, length);
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(curbGeo, sharedObsidianDeckMat);
+      curb.position.set(side * 4.45, 0.12, 0);
+      group.add(curb);
+
+      const magmaLine = new THREE.Mesh(glowStripGeo, sharedLavaCrackMat);
+      magmaLine.position.set(side * 4.02, 0.05, 0);
+      group.add(magmaLine);
+
+      // Jagged Obsidian Volcanic Spires Rising From the Lava River
+      for (const vz of [-length * 0.3, length * 0.24]) {
+        const spire = new THREE.Mesh(sharedVolcanoSpireGeo, sharedObsidianDeckMat);
+        spire.position.set(side * (10.5 + (vz > 0 ? 1.5 : 0)), 4.1, vz);
+        spire.scale.set(1.1, vz > 0 ? 1.2 : 0.9, 1.0);
+        group.add(spire);
+      }
+
+      // Floating Glowing Magma Vents in the Lava River
+      const vent = new THREE.Mesh(sharedIceCrystalGeo, sharedLavaCrackMat);
+      vent.position.set(side * 6.8, -0.35, side > 0 ? -length * 0.16 : length * 0.16);
+      vent.scale.set(1.6, 0.4, 2.2);
+      group.add(vent);
+      animatedMists.push({ mesh: vent, phase: segmentIndex * 1.4 + side });
+
+      addLanternOrTorch(side * 4.55, 0.15, 0, side, segmentIndex + side, false);
+    }
+
+    if (variantIndex === 0) {
+      const volcanoArch = new THREE.Mesh(sharedTunnelRibGeo, sharedObsidianDeckMat);
+      volcanoArch.position.set(0, 0.15, -length * 0.44);
+      group.add(volcanoArch);
+    }
   }
 
   const animate = (time: number) => {
@@ -2985,23 +3202,45 @@ export function buildObstacle(
 
   const isOceanOrBridge = routeId === 'OCEAN' || routeId === 'WATER_BRIDGE';
   const isMountain = routeId === 'MOUNTAIN';
+  const isDesert = routeId === 'DESERT_CANYON';
+  const isIce = routeId === 'ICE_GLACIER';
+  const isVolcano = routeId === 'VOLCANO_LAVA';
 
   if (type === 'HURDLE_LOW') {
     const log = new THREE.Mesh(
       sharedLogGeo,
-      isMountain ? sharedMountainRockMat : isOceanOrBridge ? sharedBridgeDeckMat : sharedLogMat
+      isIce
+        ? sharedGlacierMat
+        : isVolcano
+        ? sharedObsidianDeckMat
+        : isDesert
+        ? sharedCanyonRockMat
+        : isMountain
+        ? sharedMountainRockMat
+        : isOceanOrBridge
+        ? sharedBridgeDeckMat
+        : sharedLogMat
     );
     log.position.y = 0.35;
     log.castShadow = true;
     group.add(log);
 
     for (let i = -0.8; i <= 0.8; i += 0.4) {
-      const spike = new THREE.Mesh(sharedSpikeGeo, isOceanOrBridge ? sharedGapBorderMat : sharedSpikeMat);
+      const spike = new THREE.Mesh(
+        sharedSpikeGeo,
+        isVolcano ? sharedLavaCrackMat : isOceanOrBridge ? sharedGapBorderMat : sharedSpikeMat
+      );
       spike.position.set(i, 0.7, 0);
       group.add(spike);
     }
   } else if (type === 'ARCH_HIGH') {
-    const pillarMat = isOceanOrBridge
+    const pillarMat = isIce
+      ? sharedGlacierMat
+      : isVolcano
+      ? sharedObsidianDeckMat
+      : isDesert
+      ? sharedCanyonRockMat
+      : isOceanOrBridge
       ? sharedBridgeTowerMat
       : isMountain
       ? sharedMountainRockMat

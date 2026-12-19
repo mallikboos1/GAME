@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, RotateCcw, Home, Settings, Users } from 'lucide-react';
+import { Play, RotateCcw, Home, Settings, Users, Compass } from 'lucide-react';
 
 interface PauseModalProps {
   onResume: () => void;
@@ -7,6 +7,7 @@ interface PauseModalProps {
   onMainMenu: () => void;
   onOpenSettings: () => void;
   onOpenCharacters: () => void;
+  onOpenRoutes: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -15,6 +16,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onMainMenu,
   onOpenSettings,
   onOpenCharacters,
+  onOpenRoutes,
 }) => {
   return (
     <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-6 z-40 animate-fade-in select-none">
@@ -35,6 +37,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           >
             <Play size={20} className="fill-slate-950" />
             <span>RESUME RUN</span>
+          </button>
+
+          <button
+            onClick={onOpenRoutes}
+            className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-cyan-200 font-bold rounded-xl flex items-center justify-center gap-2 border border-cyan-500/40 active:scale-98 transition cursor-pointer"
+          >
+            <Compass size={18} className="text-cyan-400" />
+            <span>CHANGE ROUTE</span>
           </button>
 
           <button

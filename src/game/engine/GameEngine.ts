@@ -36,6 +36,7 @@ import {
   PowerUpInstance,
   RUNNER_CYCLE_LENGTH,
   RUNNER_ROUTE_META,
+  RUNNER_ROUTE_ORDER,
   SEGMENTS_PER_ROUTE,
   TrackSegmentInstance,
   updateSharedEnvironmentAnimations,
@@ -153,10 +154,13 @@ export class GameEngine {
   private readonly segmentLength: number = 24.0;
   private readonly totalSegments: number = 6;
   private runnerSegmentPool: TrackSegmentInstance[] = [];
+  private lockedRoutePool: Map<RunnerRouteId, TrackSegmentInstance[]> = new Map();
   private segments: TrackSegmentInstance[] = [];
   private coinPool: CoinInstance[] = [];
   private obstaclePool: Map<string, ObstacleInstance[]> = new Map();
   private powerUpPool: Map<PowerUpType, PowerUpInstance[]> = new Map();
+  private selectedStartRoute: RunnerRouteId | null = null;
+  private lockSelectedRoute: boolean = false;
   private furthestZ: number = 0;
   private nextSpawnSegIndex: number = 0;
   private currentRouteId: RunnerRouteId = 'JUNGLE';
@@ -494,11 +498,106 @@ export class GameEngine {
     seg.powerUp = null;
   }
 
+  public setRoutePreference(routeId: RunnerRouteId | null, lockRoute: boolean) {
+    this.selectedStartRoute = routeId;
+    this.lockSelectedRoute = Boolean(routeId && lockRoute);
+  }
+
+  public switchRouteMidRun(routeId: RunnerRouteId | null, lockRoute: boolean) {
+    this.setRoutePreference(routeId, lockRoute);
+    if (this.gameState !== 'PLAYING' && this.gameState !== 'PAUSED' && this.gameState !== 'COUNTDOWN') {
+      return;
+    }
+
+    // Replace upcoming segments ahead of the player so the chosen route appears immediately
+    const targetRoute = routeId ?? 'JUNGLE';
+    const meta = RUNNER_ROUTE_META[targetRoute];
+    const startIdx = this.nextSpawnSegIndex;
+    let swapped = 0;
+
+    for (let i = 0; i < this.segments.length; i++) {
+      const seg = this.segments[i];
+      if (seg.segmentZ > this.playerZ + this.segmentLength * 0.65) {
+        const zPos = seg.segmentZ;
+        this.clearSegmentDynamicItems(seg);
+        this.runnerWorldGroup.remove(seg.group);
+
+        const nextSeg = this.acquireSegmentForSpawn(startIdx + swapped);
+        this.clearSegmentDynamicItems(nextSeg);
+        nextSeg.segmentZ = zPos;
+        nextSeg.group.position.z = zPos;
+        this.populateSegment(nextSeg, startIdx + swapped);
+        this.runnerWorldGroup.add(nextSeg.group);
+        this.segments[i] = nextSeg;
+        swapped++;
+      }
+    }
+    this.nextSpawnSegIndex = startIdx + swapped;
+    this.routeBannerMessage = this.lockSelectedRoute
+      ? `LOCKED: ${meta.routeName.toUpperCase()}`
+      : `SWITCHING TO ${meta.routeName.toUpperCase()}`;
+    this.routeBannerTimer = 2.6;
+    this.syncRouteProgression(0, true);
+  }
+
+  private getOrCreateLockedSegments(routeId: RunnerRouteId): TrackSegmentInstance[] {
+    let pool = this.lockedRoutePool.get(routeId);
+    if (pool) return pool;
+
+    pool = [];
+    // Reuse the existing 2 segments from runnerSegmentPool so we minimize allocations
+    for (const seg of this.runnerSegmentPool) {
+      if (seg.routeId === routeId) {
+        pool.push(seg);
+      }
+    }
+    // Build additional instances only up to totalSegments so Three.js never double-parents a Group
+    let variant = 0;
+    while (pool.length < this.totalSegments + 1) {
+      pool.push(
+        buildTrackSegment(900 + pool.length, this.segmentLength, {
+          routeId,
+          variantIndex: variant % SEGMENTS_PER_ROUTE,
+        })
+      );
+      variant++;
+    }
+    this.lockedRoutePool.set(routeId, pool);
+    return pool;
+  }
+
+  private acquireSegmentForSpawn(segIndex: number): TrackSegmentInstance {
+    if (this.lockSelectedRoute && this.selectedStartRoute) {
+      const lockedPool = this.getOrCreateLockedSegments(this.selectedStartRoute);
+      // Avoid returning a segment already attached to runnerWorldGroup
+      const preferred = lockedPool[segIndex % lockedPool.length];
+      if (!this.segments.includes(preferred)) {
+        return preferred;
+      }
+      for (const candidate of lockedPool) {
+        if (!this.segments.includes(candidate)) {
+          return candidate;
+        }
+      }
+      return preferred;
+    }
+
+    const startOffset = this.selectedStartRoute
+      ? Math.max(0, RUNNER_ROUTE_ORDER.indexOf(this.selectedStartRoute)) * SEGMENTS_PER_ROUTE
+      : 0;
+    const poolIdx = (startOffset + segIndex) % RUNNER_CYCLE_LENGTH;
+    return this.runnerSegmentPool[poolIdx];
+  }
+
   private initTrack() {
     this.furthestZ = 0;
     this.nextSpawnSegIndex = 0;
-    this.currentRouteId = 'JUNGLE';
-    this.routeBannerMessage = 'ENTERING JUNGLE ROUTE';
+    const initialRoute: RunnerRouteId = this.selectedStartRoute ?? 'JUNGLE';
+    const initialMeta = RUNNER_ROUTE_META[initialRoute];
+    this.currentRouteId = initialRoute;
+    this.routeBannerMessage = this.lockSelectedRoute
+      ? `${initialMeta.routeName.toUpperCase()} (LOCKED)`
+      : `ENTERING ${initialMeta.routeName.toUpperCase()}`;
     this.routeBannerTimer = 2.4;
     this.camLookY = 1.4;
 
@@ -515,7 +614,7 @@ export class GameEngine {
     this.segments = [];
 
     for (let i = 0; i < this.totalSegments; i++) {
-      const seg = this.runnerSegmentPool[i % RUNNER_CYCLE_LENGTH];
+      const seg = this.acquireSegmentForSpawn(i);
       this.clearSegmentDynamicItems(seg);
       seg.segmentZ = this.furthestZ;
       seg.group.position.z = this.furthestZ;
@@ -607,7 +706,7 @@ export class GameEngine {
       this.callbacks.onRouteChange?.({
         routeId: activeSeg.routeId,
         routeName: meta.routeName,
-        nextRouteName: meta.nextRouteName,
+        nextRouteName: this.lockSelectedRoute ? 'Looping Route' : meta.nextRouteName,
         progress,
         bannerMessage: this.routeBannerMessage,
       });
@@ -661,6 +760,24 @@ export class GameEngine {
       if (r < 0.64) return 'ARCH_HIGH';
       if (allowGap && r < 0.8) return 'GAP_LANE';
       return Math.random() > 0.5 ? 'BOULDER_LANE' : 'TOTEM_LANE';
+    }
+    if (routeId === 'DESERT_CANYON') {
+      if (r < 0.34) return 'BOULDER_LANE';
+      if (r < 0.62) return 'HURDLE_LOW';
+      if (allowGap && r < 0.8) return 'GAP_LANE';
+      return 'ARCH_HIGH';
+    }
+    if (routeId === 'ICE_GLACIER') {
+      if (allowGap && r < 0.3) return 'GAP_LANE';
+      if (r < 0.58) return 'HURDLE_LOW';
+      if (r < 0.82) return 'ARCH_HIGH';
+      return 'TOTEM_LANE';
+    }
+    if (routeId === 'VOLCANO_LAVA') {
+      if (allowGap && r < 0.34) return 'GAP_LANE';
+      if (r < 0.62) return 'HURDLE_LOW';
+      if (r < 0.84) return 'BOULDER_LANE';
+      return 'ARCH_HIGH';
     }
     // JUNGLE
     if (r < 0.32) return 'HURDLE_LOW';
@@ -1593,9 +1710,12 @@ export class GameEngine {
     // Modulate torchFillLight intensity instead of toggling .visible to prevent shader recompilation hitches
     const needsTorchLight =
       this.skySystem.isNight ||
-      (this.gameState === 'PLAYING' && (this.currentRouteId === 'TUNNEL' || this.currentRouteId === 'JUNGLE'));
+      (this.gameState === 'PLAYING' &&
+        (this.currentRouteId === 'TUNNEL' ||
+          this.currentRouteId === 'JUNGLE' ||
+          this.currentRouteId === 'VOLCANO_LAVA'));
     if (needsTorchLight) {
-      const nightBoost = this.skySystem.isNight ? 1.55 : 0.85;
+      const nightBoost = this.skySystem.isNight ? 1.55 : this.currentRouteId === 'VOLCANO_LAVA' ? 1.25 : 0.85;
       this.torchFillLight.intensity =
         (2.45 + Math.sin(time * 19.0) * 0.28 + Math.cos(time * 31.0) * 0.14) * nightBoost;
     } else {
@@ -2037,7 +2157,7 @@ export class GameEngine {
         this.runnerWorldGroup.remove(seg.group);
 
         const segIndex = this.nextSpawnSegIndex++;
-        const nextSeg = this.runnerSegmentPool[segIndex % RUNNER_CYCLE_LENGTH];
+        const nextSeg = this.acquireSegmentForSpawn(segIndex);
         this.clearSegmentDynamicItems(nextSeg);
         nextSeg.segmentZ = this.furthestZ;
         nextSeg.group.position.z = this.furthestZ;
