@@ -18,7 +18,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const isBattleMode = summary.mode === 'BATTLE';
 
   return (
-    <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-6 z-40 animate-fade-in select-none">
+    <div className="absolute inset-0 bg-slate-950/92 flex items-center justify-center p-6 z-40 animate-fade-in select-none">
       <div className="bg-slate-900 border-2 border-amber-500/50 rounded-3xl max-w-sm w-full p-6 shadow-2xl flex flex-col items-center text-center">
         {/* Banner */}
         {isBattleMode ? (
@@ -54,7 +54,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
         {/* New High Score Celebratory Banner (Runner Only) */}
         {!isBattleMode && summary.isNewHighScore && (
-          <div className="w-full bg-gradient-to-r from-amber-500/20 via-amber-400/30 to-amber-500/20 border border-amber-400/60 rounded-xl p-2.5 mb-4 flex items-center justify-center gap-2 text-amber-300 animate-bounce">
+          <div className="w-full bg-gradient-to-r from-amber-500/20 via-amber-400/30 to-amber-500/20 border border-amber-400/60 rounded-xl p-2.5 mb-4 flex items-center justify-center gap-2 text-amber-300">
             <Sparkles size={18} className="text-amber-400" />
             <span className="text-xs font-black tracking-wider uppercase">NEW ALL-TIME RECORD!</span>
             <Trophy size={18} className="text-amber-400" />

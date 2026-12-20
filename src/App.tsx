@@ -719,7 +719,7 @@ export default function App() {
       {/* Countdown Overlay */}
       {gameState === 'COUNTDOWN' && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 pointer-events-none">
-          <div className="px-4 py-2 rounded-2xl bg-red-950/90 border border-red-500/70 text-red-200 text-xs md:text-sm font-black tracking-widest uppercase shadow-xl flex items-center gap-3 animate-bounce">
+          <div className="px-4 py-2 rounded-2xl bg-red-950/90 border border-red-500/70 text-red-200 text-xs md:text-sm font-black tracking-widest uppercase shadow-xl flex items-center gap-3">
             <img
               src="/assets/aistudio/images_7f69d6c1.jpg"
               alt="Shadow Beast"
@@ -727,7 +727,7 @@ export default function App() {
             />
             <span>DANGEROUS BEAST ATTACKING! ESCAPE!</span>
           </div>
-          <div className="text-7xl md:text-9xl font-black text-amber-400 drop-shadow-[0_0_40px_rgba(245,158,11,0.8)] animate-pulse">
+          <div className="text-7xl md:text-9xl font-black text-amber-400 drop-shadow-[0_0_24px_rgba(245,158,11,0.65)]">
             {countdownNum}
           </div>
         </div>

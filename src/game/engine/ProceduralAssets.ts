@@ -162,17 +162,16 @@ const sharedAnimatedRuneMat = new THREE.MeshStandardMaterial({
   metalness: 0.45,
 });
 
-// Animated Cascading Waterfall Sheet Material
-const sharedWaterfallMat = new THREE.MeshPhysicalMaterial({
+// Animated Cascading Waterfall Sheet Material (MeshStandardMaterial avoids expensive clearcoat pass)
+const sharedWaterfallMat = new THREE.MeshStandardMaterial({
   map: waterfallTex,
   color: 0x7dd3fc,
   emissive: 0x0e7490,
   emissiveIntensity: 0.35,
   transparent: true,
   opacity: 0.78,
-  roughness: 0.12,
-  metalness: 0.05,
-  clearcoat: 0.9,
+  roughness: 0.16,
+  metalness: 0.08,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
@@ -397,47 +396,35 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
   // Full-HD Realistic Materials with Woven Cloth Micro-Bump
   const fabricBump = getFabricBumpTexture();
 
-  const orangeFabricMat = new THREE.MeshPhysicalMaterial({
+  const orangeFabricMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(isShinobiHero ? '#ea580c' : charDef.bodyColor),
     bumpMap: fabricBump,
     bumpScale: 0.015,
     roughness: 0.62,
     metalness: 0.04,
-    sheen: 0.42,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color('#fdba74'),
   });
 
-  const charcoalJacketMat = new THREE.MeshPhysicalMaterial({
+  const charcoalJacketMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(isShinobiHero ? '#18181b' : charDef.accentColor),
     bumpMap: fabricBump,
     bumpScale: 0.018,
     roughness: 0.66,
     metalness: 0.08,
-    sheen: 0.3,
-    sheenRoughness: 0.5,
-    sheenColor: new THREE.Color('#52525b'),
   });
 
-  // Lifelike Human Skin Material with warm subsurface-like sheen & soft specular
-  const skinMat = new THREE.MeshPhysicalMaterial({
+  // Lifelike Human Skin Material with soft specular
+  const skinMat = new THREE.MeshStandardMaterial({
     color: 0xf1be98,
-    roughness: 0.44,
-    metalness: 0.01,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.42,
-    sheen: 0.45,
-    sheenRoughness: 0.48,
-    sheenColor: new THREE.Color(0xffb499),
+    roughness: 0.46,
+    metalness: 0.02,
   });
 
-  const goldenHairMat = new THREE.MeshPhysicalMaterial({
+  const goldenHairMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(isShinobiHero ? '#facc15' : charDef.hatColor),
     emissive: new THREE.Color(isShinobiHero ? '#ca8a04' : '#000000'),
     emissiveIntensity: isShinobiHero ? 0.12 : 0,
     roughness: 0.38,
-    metalness: 0.08,
-    clearcoat: 0.2,
+    metalness: 0.12,
   });
 
   const headbandBlackMat = new THREE.MeshStandardMaterial({
@@ -446,15 +433,14 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     metalness: 0.12,
   });
 
-  const steelPlateMat = new THREE.MeshPhysicalMaterial({
+  const steelPlateMat = new THREE.MeshStandardMaterial({
     map: getLeafPlateTexture(),
     color: 0xffffff,
     roughness: 0.2,
     metalness: 0.9,
-    clearcoat: 0.6,
   });
 
-  const silverMetalMat = new THREE.MeshPhysicalMaterial({
+  const silverMetalMat = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
     roughness: 0.22,
     metalness: 0.92,
@@ -620,7 +606,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
   // Smooth Sculpted Cranium & Jawline
   const craniumMesh = new THREE.Mesh(new THREE.SphereGeometry(0.205, 24, 24), skinMat);
   craniumMesh.scale.set(0.95, 1.06, 0.98);
-  craniumMesh.castShadow = true;
   head.add(craniumMesh);
 
   // Sculpted Chin / Lower Jaw
@@ -788,7 +773,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
       const spike = new THREE.Mesh(isLarge ? primarySpikeGeo : secondarySpikeGeo, goldenHairMat);
       spike.position.set(sx, sy, sz);
       spike.rotation.set(rx, ry, rz);
-      spike.castShadow = true;
       head.add(spike);
     }
   } else {
@@ -844,7 +828,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     charcoalJacketMat
   );
   leftUpperArm.position.y = -0.12;
-  leftUpperArm.castShadow = true;
   leftArm.add(leftUpperArm);
 
   // Iconic Left Shoulder Spiral Scroll Patch (exactly matching the 3D render!)
@@ -887,7 +870,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     charcoalJacketMat
   );
   leftForearmMesh.position.y = -0.12;
-  leftForearmMesh.castShadow = true;
   leftElbow.add(leftForearmMesh);
 
   const leftCuff = new THREE.Mesh(
@@ -911,7 +893,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     charcoalJacketMat
   );
   rightUpperArm.position.y = -0.12;
-  rightUpperArm.castShadow = true;
   rightArm.add(rightUpperArm);
 
   const rightElbow = new THREE.Group();
@@ -926,7 +907,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     charcoalJacketMat
   );
   rightForearmMesh.position.y = -0.12;
-  rightForearmMesh.castShadow = true;
   rightElbow.add(rightForearmMesh);
 
   const rightCuff = new THREE.Mesh(
@@ -952,7 +932,7 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
   const rasenganCore = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), rasenganCoreMat);
   rasenganGroup.add(rasenganCore);
 
-  const rasenganShellMat = new THREE.MeshPhysicalMaterial({
+  const rasenganShellMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0284c7,
     emissiveIntensity: 1.4,
@@ -990,7 +970,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
       orangeFabricMat
     );
     thighMesh.position.y = -0.17;
-    thighMesh.castShadow = true;
     hipGroup.add(thighMesh);
 
     if (isRightLeg && isShinobiHero) {
@@ -1033,7 +1012,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
       orangeFabricMat
     );
     calfMesh.position.y = -0.14;
-    calfMesh.castShadow = true;
     kneeGroup.add(calfMesh);
 
     // White Ankle Bandage Wrap above Sandal
@@ -1050,7 +1028,6 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
       headbandBlackMat
     );
     sandalBody.position.set(0, -0.3, 0.035);
-    sandalBody.castShadow = true;
     kneeGroup.add(sandalBody);
 
     const sandalSole = new THREE.Mesh(
@@ -1096,15 +1073,14 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
 
   // 6. Shield Energy Bubble
   const shieldGeo = new THREE.SphereGeometry(1.22, 24, 24);
-  const shieldMat = new THREE.MeshPhysicalMaterial({
+  const shieldMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0284c7,
     emissiveIntensity: 0.65,
     transparent: true,
     opacity: 0,
-    roughness: 0.08,
-    metalness: 0.1,
-    clearcoat: 1.0,
+    roughness: 0.1,
+    metalness: 0.15,
     depthWrite: false,
   });
   const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
@@ -1126,13 +1102,12 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
     emissive: 0x92400e,
     emissiveIntensity: 0.25,
   });
-  const bladeMat = new THREE.MeshPhysicalMaterial({
+  const bladeMat = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
     emissive: 0x38bdf8,
     emissiveIntensity: 0.32,
     roughness: 0.14,
     metalness: 0.95,
-    clearcoat: 0.85,
   });
 
   const swordHilt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 8), hiltMat);
@@ -1570,10 +1545,10 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
       rightArm.rotation.z = 0.42;
       rightElbow.rotation.x = -0.95;
       shieldMesh.visible = true;
-      (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity = 0.32 + Math.sin(time * 8) * 0.06;
-    } else if (battleWeaponGroup.visible && shieldMesh.visible && (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity < 0.4) {
+      (shieldMesh.material as THREE.MeshStandardMaterial).opacity = 0.32 + Math.sin(time * 8) * 0.06;
+    } else if (battleWeaponGroup.visible && shieldMesh.visible && (shieldMesh.material as THREE.MeshStandardMaterial).opacity < 0.4) {
       shieldMesh.visible = false;
-      (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity = 0;
+      (shieldMesh.material as THREE.MeshStandardMaterial).opacity = 0;
     }
   };
 
@@ -1592,7 +1567,7 @@ export function buildCharacterModel(charDef: CharacterDef): CharacterModelInstan
 
   const setShieldActive = (active: boolean) => {
     shieldMesh.visible = active;
-    (shieldMesh.material as THREE.MeshPhysicalMaterial).opacity = active ? 0.45 : 0;
+    (shieldMesh.material as THREE.MeshStandardMaterial).opacity = active ? 0.45 : 0;
   };
 
   return {
@@ -1806,13 +1781,12 @@ const sharedMountainRoadMat = new THREE.MeshStandardMaterial({
   metalness: 0.12,
   color: 0xa49b8f,
 });
-const sharedRunnerWaterMat = new THREE.MeshPhysicalMaterial({
+const sharedRunnerWaterMat = new THREE.MeshStandardMaterial({
   color: 0x0c8599,
   bumpMap: getWaterBumpTexture(),
   bumpScale: 0.22,
-  roughness: 0.12,
-  metalness: 0.18,
-  clearcoat: 0.92,
+  roughness: 0.14,
+  metalness: 0.22,
   transparent: true,
   opacity: 0.9,
 });
@@ -1920,11 +1894,10 @@ const sharedJetPipeMat = new THREE.MeshStandardMaterial({
   roughness: 0.32,
   metalness: 0.85,
 });
-const sharedTrainBodyMat = new THREE.MeshPhysicalMaterial({
+const sharedTrainBodyMat = new THREE.MeshStandardMaterial({
   color: 0x1d4ed8,
-  roughness: 0.26,
-  metalness: 0.65,
-  clearcoat: 0.8,
+  roughness: 0.24,
+  metalness: 0.68,
 });
 const sharedTrainStripeMat = new THREE.MeshStandardMaterial({
   color: 0xfacc15,
@@ -1938,7 +1911,7 @@ const sharedTrainRoofMat = new THREE.MeshStandardMaterial({
   roughness: 0.48,
   metalness: 0.7,
 });
-const sharedTrainGlassMat = new THREE.MeshPhysicalMaterial({
+const sharedTrainGlassMat = new THREE.MeshStandardMaterial({
   color: 0x0f172a,
   emissive: 0x0284c7,
   emissiveIntensity: 0.22,
@@ -1980,25 +1953,23 @@ const sharedDesertButteGeo = new THREE.CylinderGeometry(3.2, 5.2, 8.5, 6);
 const sharedCactusTrunkGeo = new THREE.CylinderGeometry(0.24, 0.28, 2.5, 6);
 const sharedCactusArmGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.95, 6);
 
-const sharedIceDeckMat = new THREE.MeshPhysicalMaterial({
+const sharedIceDeckMat = new THREE.MeshStandardMaterial({
   map: roadTexSet.map,
   color: 0xbae6fd,
-  roughness: 0.14,
-  metalness: 0.18,
-  clearcoat: 0.92,
+  roughness: 0.16,
+  metalness: 0.22,
 });
 const sharedSnowFloorMat = new THREE.MeshStandardMaterial({
   color: 0xe0f2fe,
   roughness: 0.82,
   metalness: 0.05,
 });
-const sharedGlacierMat = new THREE.MeshPhysicalMaterial({
+const sharedGlacierMat = new THREE.MeshStandardMaterial({
   color: 0x38bdf8,
   emissive: 0x0c4a6e,
   emissiveIntensity: 0.22,
   roughness: 0.18,
-  metalness: 0.22,
-  clearcoat: 0.85,
+  metalness: 0.26,
 });
 const sharedIceSpireGeo = new THREE.ConeGeometry(2.1, 7.6, 5);
 const sharedIceCrystalGeo = new THREE.OctahedronGeometry(0.55, 0);
@@ -2035,13 +2006,12 @@ const sharedMossLogDeckMat = new THREE.MeshStandardMaterial({
   color: 0x6f7f38,
   roughness: 0.88,
 });
-const sharedRiverWaterMat = new THREE.MeshPhysicalMaterial({
+const sharedRiverWaterMat = new THREE.MeshStandardMaterial({
   color: 0x22b8cf,
   bumpMap: getWaterBumpTexture(),
   bumpScale: 0.2,
-  roughness: 0.14,
-  metalness: 0.16,
-  clearcoat: 0.9,
+  roughness: 0.16,
+  metalness: 0.22,
 });
 const sharedLilyPadMat = new THREE.MeshStandardMaterial({
   color: 0x4ade80,
@@ -2233,7 +2203,6 @@ export function buildTrackSegment(
         sharedBridgeTowerMat
       );
       postMesh.position.set(xPos, baseY + 1.15, zPos);
-      postMesh.castShadow = true;
       group.add(postMesh);
 
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.1), sconceMat);
@@ -2312,7 +2281,6 @@ export function buildTrackSegment(
 
       const wall = new THREE.Mesh(wallGeo, sharedWallMat);
       wall.position.set(side * 5.25, wallHeight * 0.5 - 0.2, 0);
-      wall.castShadow = true;
       wall.receiveShadow = true;
       group.add(wall);
 
@@ -2387,7 +2355,6 @@ export function buildTrackSegment(
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
         trunk.position.set(xPos, 3.4, zPos);
         trunk.rotation.z = side * 0.22;
-        trunk.castShadow = true;
         group.add(trunk);
 
         const canopy = new THREE.Group();
@@ -2471,7 +2438,6 @@ export function buildTrackSegment(
       const trunk = new THREE.Mesh(trunkGeo, trunkMat);
       trunk.position.set(xPos, 3.2, zPos);
       trunk.rotation.z = 0.26;
-      trunk.castShadow = true;
       group.add(trunk);
 
       const canopy = new THREE.Group();
@@ -2497,7 +2463,6 @@ export function buildTrackSegment(
       for (const side of [-1, 1]) {
         const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 1.1), sharedBridgeTowerMat);
         pierCap.position.set(side * 4.6, 0.7, length * 0.44);
-        pierCap.castShadow = true;
         group.add(pierCap);
       }
     }
@@ -2533,7 +2498,6 @@ export function buildTrackSegment(
       for (const side of [-1, 1]) {
         const post = new THREE.Mesh(postGeo, sharedBridgeDeckMat);
         post.position.set(side * 4.55, deckH + 0.9, pz);
-        post.castShadow = true;
         group.add(post);
 
         const pier = new THREE.Mesh(pierGeo, sharedBridgeTowerMat);
@@ -2548,14 +2512,12 @@ export function buildTrackSegment(
     for (const side of [-1, 1]) {
       const towerCol = new THREE.Mesh(new THREE.BoxGeometry(0.62, 6.2, 0.62), sharedBridgeTowerMat);
       towerCol.position.set(side * 4.75, towerBaseY + 2.8, towerZ);
-      towerCol.castShadow = true;
       group.add(towerCol);
 
       addLanternOrTorch(side * 4.75, towerBaseY + 0.6, towerZ, side, variantIndex * 1.7 + side, true);
     }
     const topCrossbeam = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.52, 0.56), sharedBridgeTowerMat);
     topCrossbeam.position.set(0, towerBaseY + 5.7, towerZ);
-    topCrossbeam.castShadow = true;
     group.add(topCrossbeam);
 
     // Distant Mountain Silhouettes Ahead Across the Bay
@@ -2692,13 +2654,11 @@ export function buildTrackSegment(
           trunkMat
         );
         treeTrunk.position.y = tHeight * 0.5 - 0.2;
-        treeTrunk.castShadow = true;
         treeGroup.add(treeTrunk);
 
         if (isPine) {
           const c1 = new THREE.Mesh(sharedPineConeLowGeo, sharedPineNeedleMat);
           c1.position.y = 3.2;
-          c1.castShadow = true;
           treeGroup.add(c1);
           const c2 = new THREE.Mesh(sharedPineConeMidGeo, sharedPineNeedleMat);
           c2.position.y = 4.9;
@@ -2710,7 +2670,6 @@ export function buildTrackSegment(
           const crownMain = new THREE.Mesh(sharedOakCrownGeo, sharedBroadleafMat);
           crownMain.position.set(-side * 0.4, 5.6, 0);
           crownMain.scale.set(1.2, 0.95, 1.15);
-          crownMain.castShadow = true;
           treeGroup.add(crownMain);
 
           const crownTop = new THREE.Mesh(sharedOakCrownGeo, leafMat);
@@ -2747,7 +2706,6 @@ export function buildTrackSegment(
       for (const side of [-1, 1]) {
         const ruinPillar = new THREE.Mesh(buttressGeo, sharedWallMat);
         ruinPillar.position.set(side * 4.9, 2.0, length * 0.4);
-        ruinPillar.castShadow = true;
         group.add(ruinPillar);
       }
     }
@@ -2787,7 +2745,6 @@ export function buildTrackSegment(
 
         const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 1.85, 8), sharedBridgeTowerMat);
         piling.position.set(side * 4.55, 0.45, wz);
-        piling.castShadow = true;
         group.add(piling);
       }
     }
@@ -2937,7 +2894,6 @@ export function buildTrackSegment(
     const medianZ = variantIndex === 0 ? length * 0.2 : 0;
     const median = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, medianLen), sharedWallCapMat);
     median.position.set(0, 0.3, medianZ);
-    median.castShadow = true;
     median.receiveShadow = true;
     group.add(median);
 
@@ -3021,7 +2977,6 @@ export function buildTrackSegment(
       for (const pz of [-length * 0.35, 0, length * 0.35]) {
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.2, 0.7), sharedPillarMat);
         pillar.position.set(side * 4.85, 2.4, pz);
-        pillar.castShadow = true;
         group.add(pillar);
       }
 
@@ -3620,12 +3575,10 @@ export function buildObstacle(
       : sharedPillarMat;
     const p1 = new THREE.Mesh(sharedPillarGeo, pillarMat);
     p1.position.set(-1.15, 1.6, 0);
-    p1.castShadow = true;
     group.add(p1);
 
     const p2 = new THREE.Mesh(sharedPillarGeo, pillarMat);
     p2.position.set(1.15, 1.6, 0);
-    p2.castShadow = true;
     group.add(p2);
 
     const beam = new THREE.Mesh(sharedBeamGeo, pillarMat);
@@ -3964,38 +3917,32 @@ export function buildBeastModel(): BeastModelInstance {
   const fabricBump = getFabricBumpTexture();
 
   // Realistic Furred Hide & Obsidian Predator Armor PBR Materials
-  const predatorFurMat = new THREE.MeshPhysicalMaterial({
+  const predatorFurMat = new THREE.MeshStandardMaterial({
     map: furTexSet.map,
     bumpMap: furTexSet.bumpMap,
     bumpScale: 0.06,
     color: 0x262934,
     roughness: 0.86,
     metalness: 0.06,
-    sheen: 0.55,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(0x475569),
   });
 
-  const obsidianClothMat = new THREE.MeshPhysicalMaterial({
+  const obsidianClothMat = new THREE.MeshStandardMaterial({
     color: 0x0f1218,
     bumpMap: fabricBump,
     bumpScale: 0.025,
     roughness: 0.76,
     metalness: 0.14,
-    sheen: 0.38,
-    sheenColor: new THREE.Color(0x334155),
   });
 
-  const darkArmorMat = new THREE.MeshPhysicalMaterial({
+  const darkArmorMat = new THREE.MeshStandardMaterial({
     color: 0x1e2430,
     bumpMap: furTexSet.bumpMap,
     bumpScale: 0.02,
     roughness: 0.42,
     metalness: 0.62,
-    clearcoat: 0.25,
   });
 
-  const cloakPortraitMat = new THREE.MeshPhysicalMaterial({
+  const cloakPortraitMat = new THREE.MeshStandardMaterial({
     map: getBeastCloakTexture(),
     bumpMap: fabricBump,
     bumpScale: 0.02,
@@ -4005,11 +3952,10 @@ export function buildBeastModel(): BeastModelInstance {
     side: THREE.DoubleSide,
   });
 
-  const silverSteelMat = new THREE.MeshPhysicalMaterial({
+  const silverSteelMat = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
     roughness: 0.18,
     metalness: 0.94,
-    clearcoat: 0.65,
   });
 
   const boneHornMat = new THREE.MeshStandardMaterial({
@@ -4084,7 +4030,6 @@ export function buildBeastModel(): BeastModelInstance {
     pauldron.position.set(side * 0.62, 0.42, 0.02);
     pauldron.rotation.z = side * -0.42;
     pauldron.scale.set(1.1, 0.9, 1.05);
-    pauldron.castShadow = true;
     torso.add(pauldron);
 
     // Shoulder bone horn spur
@@ -4175,7 +4120,6 @@ export function buildBeastModel(): BeastModelInstance {
   // Sculpted Predatory Cranium & Brow Ridge
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 18), predatorFurMat);
   skull.scale.set(1.02, 0.96, 1.12);
-  skull.castShadow = true;
   headGroup.add(skull);
 
   // Beast Snout / Upper Muzzle
@@ -4190,13 +4134,11 @@ export function buildBeastModel(): BeastModelInstance {
   );
   cowlDome.position.set(0, 0.04, -0.02);
   cowlDome.rotation.x = -0.18;
-  cowlDome.castShadow = true;
   headGroup.add(cowlDome);
 
   const cowlPeak = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.56, 10), obsidianClothMat);
   cowlPeak.position.set(0, 0.32, -0.12);
   cowlPeak.rotation.x = -0.45;
-  cowlPeak.castShadow = true;
   headGroup.add(cowlPeak);
 
   // Curved Demon/Wumpus Bone Horns Sweeping Out Through the Hood!
@@ -4274,7 +4216,6 @@ export function buildBeastModel(): BeastModelInstance {
       predatorFurMat
     );
     bicep.position.y = -0.22;
-    bicep.castShadow = true;
     shoulder.add(bicep);
 
     const elbow = new THREE.Group();
@@ -4289,7 +4230,6 @@ export function buildBeastModel(): BeastModelInstance {
       darkArmorMat
     );
     forearm.position.y = -0.23;
-    forearm.castShadow = true;
     elbow.add(forearm);
 
     // Sculpted Clawed Beast Fist
@@ -4321,14 +4261,12 @@ export function buildBeastModel(): BeastModelInstance {
 
       const katanaBlade = new THREE.Mesh(new THREE.BoxGeometry(0.026, 1.38, 0.088), silverSteelMat);
       katanaBlade.position.y = 0.86;
-      katanaBlade.castShadow = true;
       handKatanaGroup.add(katanaBlade);
     } else {
       // Forearm Razor Assassin Blade on Left Gauntlet
       const gauntletBlade = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.22, 0.1), silverSteelMat);
       gauntletBlade.position.set(side * 0.11, -0.52, 0.34);
       gauntletBlade.rotation.x = Math.PI / 2.3;
-      gauntletBlade.castShadow = true;
       elbow.add(gauntletBlade);
     }
 
@@ -4358,7 +4296,6 @@ export function buildBeastModel(): BeastModelInstance {
       predatorFurMat
     );
     thigh.position.y = -0.24;
-    thigh.castShadow = true;
     hip.add(thigh);
 
     const knee = new THREE.Group();
@@ -4373,13 +4310,11 @@ export function buildBeastModel(): BeastModelInstance {
       obsidianClothMat
     );
     shin.position.y = -0.23;
-    shin.castShadow = true;
     knee.add(shin);
 
     // Heavy Armored Clawed Foot
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.15, 0.4), darkArmorMat);
     foot.position.set(0, -0.44, 0.08);
-    foot.castShadow = true;
     knee.add(foot);
 
     const toeClawGeo = new THREE.ConeGeometry(0.03, 0.14, 6);

@@ -214,7 +214,7 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   // 1. High-Detail Vertex-Colored Open-World Island Terrain Mesh
   // -------------------------------------------------------------
   const terrainSize = 360;
-  const terrainSegs = isSoftwareGl ? 104 : 160;
+  const terrainSegs = isSoftwareGl ? 76 : 112;
   const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
   terrainGeo.rotateX(-Math.PI / 2);
 
@@ -311,7 +311,7 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   // -------------------------------------------------------------
   // 2. Animated Realistic Ocean, River & Lake Water + Shoreline Surf Waves
   // -------------------------------------------------------------
-  const waterGeo = new THREE.PlaneGeometry(620, 620, isSoftwareGl ? 36 : 56, isSoftwareGl ? 36 : 56);
+  const waterGeo = new THREE.PlaneGeometry(620, 620, isSoftwareGl ? 24 : 32, isSoftwareGl ? 24 : 32);
   waterGeo.rotateX(-Math.PI / 2);
 
   const waterUniforms = {
@@ -323,16 +323,15 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     uSunColor: { value: new THREE.Color('#fff9e6') },
   };
 
-  const waterMat = new THREE.MeshPhysicalMaterial({
+  // MeshStandardMaterial keeps full Fresnel sky reflection, sun glitter & bump waves without clearcoat overhead
+  const waterMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#0c7b93'),
     emissive: new THREE.Color('#04293a'),
     emissiveIntensity: 0.25,
     bumpMap: waterBump,
-    bumpScale: 0.28,
-    roughness: 0.1,
-    metalness: 0.18,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    bumpScale: 0.26,
+    roughness: 0.14,
+    metalness: 0.22,
     transparent: true,
     opacity: 0.88,
   });
@@ -396,7 +395,7 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
 
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.y = 0.0;
-  waterMesh.receiveShadow = true;
+  waterMesh.receiveShadow = false;
   group.add(waterMesh);
 
   // Animated Coastal Shoreline Foam Waves lapping onto the Southern Sandy Beach
@@ -657,7 +656,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     const py = suspHeightAt(px);
     const plank = new THREE.Mesh(new THREE.BoxGeometry(suspLen / plankCount - 0.08, 0.16, 4.2), woodBridgeMat);
     plank.position.set(px, py - 0.08, suspZ);
-    plank.castShadow = true;
     plank.receiveShadow = true;
     group.add(plank);
 
@@ -665,7 +663,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
       for (const side of [-1, 1]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.45, 7), woodBridgeMat);
         post.position.set(px, py + 0.65, suspZ + side * 2.05);
-        post.castShadow = true;
         group.add(post);
       }
     }
@@ -750,7 +747,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     for (const side of [-1, 1]) {
       const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.4, 8), woodBridgeMat);
       piling.position.set(-11.8 + side * 1.9, -0.3, pz);
-      piling.castShadow = true;
       group.add(piling);
     }
   }
@@ -971,7 +967,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     const cy = getTerrainHeight(cx, cz);
     const crate = new THREE.Mesh(new THREE.BoxGeometry(1.5, ch, 1.5), woodBridgeMat);
     crate.position.set(cx, cy + ch * 0.5, cz);
-    crate.castShadow = true;
     crate.receiveShadow = true;
     group.add(crate);
     decks.push({
@@ -1021,7 +1016,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     const stepZ = wtZ + 5.2 - st * 0.72;
     const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, stepH, 0.72), woodBridgeMat);
     stepMesh.position.set(wtX, wtBaseY + stepH * 0.5, stepZ);
-    stepMesh.castShadow = true;
     stepMesh.receiveShadow = true;
     group.add(stepMesh);
     decks.push({
@@ -1053,18 +1047,15 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
       const logMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.8, 10), woodBridgeMat);
       logMesh.rotation.z = Math.PI / 2;
       logMesh.position.y = 0.28;
-      logMesh.castShadow = true;
       hurdle.add(logMesh);
     } else {
       for (const sx of [-1.2, 1.2]) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 0.18), woodBridgeMat);
         post.position.set(sx, 0.32, 0);
-        post.castShadow = true;
         hurdle.add(post);
       }
       const rail = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 0.14), woodBridgeMat);
       rail.position.y = 0.48;
-      rail.castShadow = true;
       hurdle.add(rail);
     }
     group.add(hurdle);
@@ -1150,7 +1141,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     const isPine = tz < -5 || ty > 4.2 || rand() > 0.45;
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 3.6, 8), trunkMat);
     trunk.position.y = 1.8;
-    trunk.castShadow = true;
     treeGroup.add(trunk);
 
     const canopy = new THREE.Group();
@@ -1158,10 +1148,8 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     if (isPine) {
       const c1 = new THREE.Mesh(sharedPineCone1, pineMat);
       c1.position.y = 1.0;
-      c1.castShadow = true;
       const c2 = new THREE.Mesh(sharedPineCone2, pineMat);
       c2.position.y = 2.8;
-      c2.castShadow = true;
       const c3 = new THREE.Mesh(sharedPineCone3, pineMat);
       c3.position.y = 4.3;
       canopy.add(c1, c2, c3);
@@ -1174,7 +1162,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
           Math.sin(b * 2.1) * 0.85
         );
         blob.scale.setScalar(0.85 + (b === 0 ? 0.25 : 0));
-        blob.castShadow = true;
         canopy.add(blob);
       }
     }
@@ -1200,7 +1187,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     const pTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 6.2, 8), trunkMat);
     pTrunk.position.y = 3.0;
     pTrunk.rotation.z = lean;
-    pTrunk.castShadow = true;
     palm.add(pTrunk);
 
     const pCanopy = new THREE.Group();
@@ -1232,7 +1218,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     rock.position.set(rx, ry + rScale * 0.35, rz);
     rock.scale.set(rScale * 1.15, rScale * 0.85, rScale);
     rock.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-    rock.castShadow = true;
     rock.receiveShadow = true;
     group.add(rock);
 
@@ -1387,7 +1372,6 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
   signGroup.position.set(signX, signY, signZ);
   const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.3, 8), woodBridgeMat);
   signPost.position.y = 1.15;
-  signPost.castShadow = true;
   signGroup.add(signPost);
   const board1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.35, 0.1), woodBridgeMat);
   board1.position.set(0.35, 2.0, 0);
@@ -1656,19 +1640,17 @@ export function buildOpenWorld(isSoftwareGl: boolean): OpenWorldInstance {
     }
     foamMat.opacity = isNight ? 0.25 : 0.48 + Math.sin(time * 2.0) * 0.12;
 
-    // 3. Natural Wind Effects on Trees, Palms & Wild Grass Tufts (scales dynamically with weather!)
+    // 3. Natural Wind Effects on Trees, Palms & Wild Grass Tufts (throttled to cut scene-graph & GPU matrix churn)
     const windSpeedScale = 0.85 + windStrength * 0.48;
-    for (let i = 0; i < swayingWindObjects.length; i++) {
-      const w = swayingWindObjects[i];
-      const gust = 1.0 + Math.sin(time * 0.7 + w.phase * 0.4) * 0.28 * windStrength;
-      w.obj.rotation.z = w.baseRotZ + Math.sin(time * 1.85 * windSpeedScale + w.phase) * w.amp * windStrength * gust;
-      w.obj.rotation.x = Math.cos(time * 1.35 * windSpeedScale + w.phase) * (w.amp * 0.65) * windStrength;
-    }
-
-    // Sway instanced meadow grass gently (throttled to ~22 Hz to avoid per-frame matrix uploads)
     grassUpdateAccum += dt;
-    if (grassUpdateAccum >= 0.045) {
+    if (grassUpdateAccum >= 0.085) {
       grassUpdateAccum = 0;
+      for (let i = 0; i < swayingWindObjects.length; i++) {
+        const w = swayingWindObjects[i];
+        const gust = 1.0 + Math.sin(time * 0.7 + w.phase * 0.4) * 0.28 * windStrength;
+        w.obj.rotation.z = w.baseRotZ + Math.sin(time * 1.85 * windSpeedScale + w.phase) * w.amp * windStrength * gust;
+        w.obj.rotation.x = Math.cos(time * 1.35 * windSpeedScale + w.phase) * (w.amp * 0.65) * windStrength;
+      }
       for (let i = 0; i < grassTransforms.length; i++) {
         const g = grassTransforms[i];
         dummy.position.set(g.x, g.y, g.z);

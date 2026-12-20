@@ -45,7 +45,7 @@ export const RouteSelectModal: React.FC<RouteSelectModalProps> = ({
   const isAllAuto = selectedRouteId === null;
 
   return (
-    <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade-in select-none">
+    <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center p-4 z-50 animate-fade-in select-none">
       <div className="bg-slate-900 border-2 border-amber-500/40 rounded-3xl max-w-2xl w-full p-5 shadow-2xl flex flex-col max-h-[88vh]">
         {/* Header */}
         <div className="flex items-center justify-between mb-3 pb-3 border-b border-slate-800">

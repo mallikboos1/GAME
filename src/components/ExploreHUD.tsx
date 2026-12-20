@@ -111,7 +111,7 @@ export const ExploreHUD: React.FC<ExploreHUDProps> = ({
         <div className="flex flex-col gap-1.5 pointer-events-auto">
           <div
             className={`bg-slate-950/85 border px-3 py-2 rounded-xl shadow-xl w-56 ${
-              isLowHp ? 'border-red-500 animate-pulse' : 'border-emerald-500/40'
+              isLowHp ? 'border-red-500' : 'border-emerald-500/40'
             }`}
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-emerald-400">

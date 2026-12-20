@@ -19,7 +19,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onOpenRoutes,
 }) => {
   return (
-    <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-6 z-40 animate-fade-in select-none">
+    <div className="absolute inset-0 bg-slate-950/92 flex items-center justify-center p-6 z-40 animate-fade-in select-none">
       <div className="bg-slate-900 border-2 border-amber-500/40 rounded-3xl max-w-sm w-full p-6 shadow-2xl flex flex-col items-center text-center">
         <div className="w-14 h-14 bg-amber-500/20 border border-amber-500/40 rounded-2xl flex items-center justify-center text-amber-400 mb-3">
           <span className="text-2xl font-black">⏸</span>

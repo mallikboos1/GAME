@@ -189,6 +189,7 @@ export class BattleWorldManager {
   private targetDisplayTimer = 0;
   private battleStatus: string | null = null;
   private battleStatusTimer = 0;
+  private frameCounter = 0;
 
   constructor(openWorld: OpenWorldInstance) {
     this.openWorld = openWorld;
@@ -535,6 +536,7 @@ export class BattleWorldManager {
     let coinsEarned = 0;
     let feedbackText: string | null = null;
     let playerDied = false;
+    this.frameCounter = (this.frameCounter + 1) & 0x3ff;
 
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.specialCooldown > 0) this.specialCooldown = Math.max(0, this.specialCooldown - dt);
@@ -695,6 +697,11 @@ export class BattleWorldManager {
       } else {
         e.state = 'PATROL';
         e.telegraphRing.visible = false;
+        // Distance LOD: skip per-frame patrol physics/animation for faraway enemies (>55m)
+        if (distToPlayer > 55 && ((i + this.frameCounter) & 3) !== 0) {
+          if (e.hpBarGroup.visible) e.hpBarGroup.visible = false;
+          continue;
+        }
         e.patrolAngle += dt * 0.55;
         const targetPx = e.spec.x + Math.cos(e.patrolAngle) * e.spec.patrolRadius;
         const targetPz = e.spec.z + Math.sin(e.patrolAngle) * e.spec.patrolRadius;
@@ -714,11 +721,17 @@ export class BattleWorldManager {
       const surface = this.openWorld.sampleSurface(candX, candZ, e.y + 0.5);
       if (!surface.isBlockedDeepWater && surface.groundY - e.y <= 1.0) {
         const col = this.openWorld.resolveCollision(candX, candZ, surface.groundY, 0.55 * e.spec.scale);
-        const postColSurface = this.openWorld.sampleSurface(col.x, col.z, e.y + 0.5);
-        if (!postColSurface.isBlockedDeepWater) {
+        if (col.hit) {
+          const postColSurface = this.openWorld.sampleSurface(col.x, col.z, e.y + 0.5);
+          if (!postColSurface.isBlockedDeepWater) {
+            e.x = col.x;
+            e.z = col.z;
+            e.y = THREE.MathUtils.damp(e.y, postColSurface.groundY, 16.0, dt);
+          }
+        } else {
           e.x = col.x;
           e.z = col.z;
-          e.y = THREE.MathUtils.damp(e.y, postColSurface.groundY, 16.0, dt);
+          e.y = THREE.MathUtils.damp(e.y, surface.groundY, 16.0, dt);
         }
       }
 
@@ -733,20 +746,22 @@ export class BattleWorldManager {
       e.model.group.rotation.set(0, e.yaw, 0);
       e.model.group.scale.setScalar(scaleMod);
 
-      const animSpeed =
-        e.state === 'PATROL'
-          ? 0.45
-          : e.state === 'CHASE'
-          ? 0.95
-          : e.state === 'STRIKE'
-          ? 1.4
-          : 0.25;
-      e.model.animateChase(time + i * 0.7, animSpeed, isLunging);
+      if (distToPlayer < 68 || e.state !== 'PATROL') {
+        const animSpeed =
+          e.state === 'PATROL'
+            ? 0.45
+            : e.state === 'CHASE'
+            ? 0.95
+            : e.state === 'STRIKE'
+            ? 1.4
+            : 0.25;
+        e.model.animateChase(time + i * 0.7, animSpeed, isLunging);
+      }
 
       e.telegraphRing.position.set(e.x, e.y + 0.08, e.z);
 
-      // Update Overhead Health Bar when damaged or within 16m
-      const showHp = e.hp < e.maxHp || distToPlayer < 15.0;
+      // Update Overhead Health Bar when damaged or within 15m
+      const showHp = distToPlayer < 15.0 || (e.hp < e.maxHp && distToPlayer < 45.0);
       e.hpBarGroup.visible = showHp;
       if (showHp) {
         const hpRatio = Math.max(0.001, e.hp / e.maxHp);

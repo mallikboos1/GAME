@@ -84,6 +84,9 @@ export class GameEngine {
   private particleUploadAccum = 0;
   private cameraShakeTimer = 0;
   private isSoftwareGl = false;
+  private avgFrameMs = 16.6;
+  private lowFpsAccum = 0;
+  private autoDisabledShadows = false;
 
   // Unified Atmosphere & Dual World Groups
   private skySystem!: SkyAndWaterSystem;
@@ -279,7 +282,8 @@ export class GameEngine {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(this.container.clientWidth || 800, this.container.clientHeight || 600);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25));
+    // Cap pixel ratio at 1.0 to eliminate high-DPI fragment fill-rate lag while preserving antialiasing on hardware GPUs
+    this.renderer.setPixelRatio(1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -309,7 +313,7 @@ export class GameEngine {
     this.dirLight = new THREE.DirectionalLight(0xfff9e6, 2.85);
     this.dirLight.position.set(18, 34, 14);
     this.dirLight.castShadow = !this.isSoftwareGl;
-    const shadowSize = this.isSoftwareGl ? 512 : 768;
+    const shadowSize = 512;
     this.dirLight.shadow.mapSize.width = shadowSize;
     this.dirLight.shadow.mapSize.height = shadowSize;
     this.dirLight.shadow.camera.near = 0.5;
@@ -342,7 +346,7 @@ export class GameEngine {
     this.initAmbientParticles();
 
     const aspect = (this.container.clientWidth || 800) / (this.container.clientHeight || 600);
-    this.camera = new THREE.PerspectiveCamera(65, aspect, 0.2, 560);
+    this.camera = new THREE.PerspectiveCamera(65, aspect, 0.2, 360);
     this.camera.position.set(0, 3.8, -5.8);
     this.camera.lookAt(0, 1.4, 6.0);
 
@@ -690,10 +694,39 @@ export class GameEngine {
   }
 
   private findAvailableSegment(routeId: RunnerRouteId, variantIndex: number): TrackSegmentInstance {
-    const exact = this.runnerSegmentPool.find(
-      (s) => s.routeId === routeId && s.variantIndex === variantIndex && !this.segments.includes(s)
-    );
-    if (exact) return exact;
+    // 1. Exact (routeId, variantIndex) currently unused in runnerSegmentPool
+    for (let i = 0; i < this.runnerSegmentPool.length; i++) {
+      const s = this.runnerSegmentPool[i];
+      if (s.routeId === routeId && s.variantIndex === variantIndex && !this.segments.includes(s)) {
+        return s;
+      }
+    }
+
+    // 2. Any unused variant of the requested route in runnerSegmentPool
+    for (let i = 0; i < this.runnerSegmentPool.length; i++) {
+      const s = this.runnerSegmentPool[i];
+      if (s.routeId === routeId && !this.segments.includes(s)) {
+        return s;
+      }
+    }
+
+    // 3. In auto-rotate mode, NEVER allocate new track segments mid-run (prevents stutter/GC spikes).
+    // Pick the next unused route segment from runnerSegmentPool so all 16 routes keep flowing smoothly.
+    if (!this.lockSelectedRoute) {
+      let nextRoute = RUNNER_ROUTE_META[routeId].nextRouteId;
+      for (let step = 0; step < RUNNER_ROUTE_ORDER.length; step++) {
+        for (let i = 0; i < this.runnerSegmentPool.length; i++) {
+          const s = this.runnerSegmentPool[i];
+          if (s.routeId === nextRoute && !this.segments.includes(s)) {
+            return s;
+          }
+        }
+        nextRoute = RUNNER_ROUTE_META[nextRoute].nextRouteId;
+      }
+      const anyFree = this.runnerSegmentPool.find((s) => !this.segments.includes(s));
+      if (anyFree) return anyFree;
+      return this.runnerSegmentPool[0];
+    }
 
     const lockedPool = this.getOrCreateLockedSegments(routeId);
     const matchingVariant = lockedPool.find(
@@ -830,11 +863,8 @@ export class GameEngine {
         force = true;
       } else {
         const nextTime = Math.max(0, this.activeJunction.timeRemaining - dt);
-        this.activeJunction = {
-          ...this.activeJunction,
-          timeRemaining: nextTime,
-          active: nextTime > 0,
-        };
+        this.activeJunction.timeRemaining = nextTime;
+        this.activeJunction.active = nextTime > 0;
         if (nextTime <= 0) {
           force = true;
         }
@@ -891,9 +921,16 @@ export class GameEngine {
         1
       );
       const meta = RUNNER_ROUTE_META[activeSeg.routeId];
-      const nextSegAhead = this.segments
-        .filter((s) => s.segmentZ > this.playerZ + this.segmentLength * 0.5 && s.routeId !== activeSeg.routeId)
-        .sort((a, b) => a.segmentZ - b.segmentZ)[0];
+      let nextSegAhead: TrackSegmentInstance | null = null;
+      const aheadMinZ = this.playerZ + this.segmentLength * 0.5;
+      for (let i = 0; i < this.segments.length; i++) {
+        const s = this.segments[i];
+        if (s.segmentZ > aheadMinZ && s.routeId !== activeSeg.routeId) {
+          if (!nextSegAhead || s.segmentZ < nextSegAhead.segmentZ) {
+            nextSegAhead = s;
+          }
+        }
+      }
       const chosenOpt = this.activeJunction?.chosenDirection
         ? this.activeJunction.options.find((o) => o.direction === this.activeJunction?.chosenDirection)
         : null;
@@ -1952,6 +1989,29 @@ export class GameEngine {
 
       this.update(dt, time);
       this.render();
+
+      // Adaptive FPS governor: automatically disable dynamic shadow pass on sustained low FPS (<41 FPS for 0.85s)
+      if (
+        !this.isSoftwareGl &&
+        !this.autoDisabledShadows &&
+        (this.gameState === 'PLAYING' || this.gameState === 'EXPLORING') &&
+        rawDelta > 0 &&
+        rawDelta < 0.25
+      ) {
+        const frameMs = rawDelta * 1000;
+        this.avgFrameMs = this.avgFrameMs * 0.9 + frameMs * 0.1;
+        if (this.avgFrameMs > 24) {
+          this.lowFpsAccum += rawDelta;
+          if (this.lowFpsAccum >= 0.85) {
+            this.autoDisabledShadows = true;
+            this.dirLight.castShadow = false;
+            this.renderer.shadowMap.enabled = false;
+          }
+        } else {
+          this.lowFpsAccum = Math.max(0, this.lowFpsAccum - rawDelta * 0.5);
+        }
+      }
+
       afterDraw(tick);
     };
 
@@ -1974,8 +2034,14 @@ export class GameEngine {
     // 1. Always update Realistic Dynamic Blue Sky, Moving 3D Clouds, Sun/Moon, Weather & Day-Night Lighting
     const isExploring = this.gameState === 'EXPLORING';
     const isMenuVista = this.gameState === 'MAIN_MENU';
+    const isRunnerActive = !isExploring && !isMenuVista;
+    const desiredFar = isRunnerActive ? 180 : 360;
+    if (this.camera.far !== desiredFar) {
+      this.camera.far = desiredFar;
+      this.camera.updateProjectionMatrix();
+    }
     this.anchorVec.set(this.playerX, this.playerY, this.playerZ);
-    const fogDensity = isExploring || isMenuVista ? 0.0026 : 0.0068;
+    const fogDensity = isRunnerActive ? 0.0082 : 0.0036;
     this.skySystem.update(
       dt,
       time,
@@ -2055,8 +2121,11 @@ export class GameEngine {
     const waterBump = getWaterBumpTexture();
     waterBump.offset.x = (waterBump.offset.x + dt * 0.08) % 1.0;
     waterBump.offset.y = (waterBump.offset.y + dt * 0.06) % 1.0;
+    const behindCutoff = this.segmentLength * 0.65;
     for (let i = 0; i < this.segments.length; i++) {
-      this.segments[i].animate(time);
+      const seg = this.segments[i];
+      if (this.playerZ - seg.segmentZ > behindCutoff) continue;
+      seg.animate(time);
     }
 
     if (this.gameState === 'COUNTDOWN') {
@@ -2142,39 +2211,47 @@ export class GameEngine {
     this.exploreVelZ = THREE.MathUtils.damp(this.exploreVelZ, targetVz, accel, dt);
 
     // 4. Horizontal Movement with Shoreline, Steep-Ledge & Solid Object Collision Resolution
-    const maxStepHeight = 0.85;
-    let nextX = this.playerX + this.exploreVelX * dt;
-    let nextZ = this.playerZ + this.exploreVelZ * dt;
+    const isHorizMoving =
+      wishLen > 0.001 || Math.abs(this.exploreVelX) > 0.02 || Math.abs(this.exploreVelZ) > 0.02;
+    if (isHorizMoving) {
+      const maxStepHeight = 0.85;
+      let nextX = this.playerX + this.exploreVelX * dt;
+      let nextZ = this.playerZ + this.exploreVelZ * dt;
 
-    const candidateSample = this.openWorld.sampleSurface(nextX, nextZ, this.playerY);
-    const blockedByWaterOrCliff =
-      candidateSample.isBlockedDeepWater || candidateSample.groundY - this.playerY > maxStepHeight;
+      const candidateSample = this.openWorld.sampleSurface(nextX, nextZ, this.playerY);
+      const blockedByWaterOrCliff =
+        candidateSample.isBlockedDeepWater || candidateSample.groundY - this.playerY > maxStepHeight;
 
-    if (blockedByWaterOrCliff) {
-      // Smooth wall/shoreline sliding along X or Z independently
-      const tryX = this.openWorld.sampleSurface(nextX, this.playerZ, this.playerY);
-      const tryZ = this.openWorld.sampleSurface(this.playerX, nextZ, this.playerY);
-      if (!tryX.isBlockedDeepWater && tryX.groundY - this.playerY <= maxStepHeight) {
-        nextZ = this.playerZ;
-        this.exploreVelZ = 0;
-      } else if (!tryZ.isBlockedDeepWater && tryZ.groundY - this.playerY <= maxStepHeight) {
-        nextX = this.playerX;
-        this.exploreVelX = 0;
-      } else {
-        nextX = this.playerX;
-        nextZ = this.playerZ;
-        this.exploreVelX = 0;
-        this.exploreVelZ = 0;
+      if (blockedByWaterOrCliff) {
+        // Smooth wall/shoreline sliding along X or Z independently
+        const tryX = this.openWorld.sampleSurface(nextX, this.playerZ, this.playerY);
+        const tryZ = this.openWorld.sampleSurface(this.playerX, nextZ, this.playerY);
+        if (!tryX.isBlockedDeepWater && tryX.groundY - this.playerY <= maxStepHeight) {
+          nextZ = this.playerZ;
+          this.exploreVelZ = 0;
+        } else if (!tryZ.isBlockedDeepWater && tryZ.groundY - this.playerY <= maxStepHeight) {
+          nextX = this.playerX;
+          this.exploreVelX = 0;
+        } else {
+          nextX = this.playerX;
+          nextZ = this.playerZ;
+          this.exploreVelX = 0;
+          this.exploreVelZ = 0;
+        }
       }
-    }
 
-    // Solid buildings, trees, rocks, lighthouse, and bridge railings collision resolution
-    const resolved = this.openWorld.resolveCollision(nextX, nextZ, this.playerY, 0.52);
-    // Double-check resolved position doesn't push into deep water
-    const resolvedSurface = this.openWorld.sampleSurface(resolved.x, resolved.z, this.playerY);
-    if (!resolvedSurface.isBlockedDeepWater) {
-      this.playerX = resolved.x;
-      this.playerZ = resolved.z;
+      // Solid buildings, trees, rocks, lighthouse, and bridge railings collision resolution
+      const resolved = this.openWorld.resolveCollision(nextX, nextZ, this.playerY, 0.52);
+      if (resolved.hit) {
+        const resolvedSurface = this.openWorld.sampleSurface(resolved.x, resolved.z, this.playerY);
+        if (!resolvedSurface.isBlockedDeepWater) {
+          this.playerX = resolved.x;
+          this.playerZ = resolved.z;
+        }
+      } else {
+        this.playerX = resolved.x;
+        this.playerZ = resolved.z;
+      }
     }
 
     // 5. Realistic Vertical Gravity, Jumping, Climbing & Ground/Bridge Support
@@ -2530,7 +2607,7 @@ export class GameEngine {
       for (const coin of seg.coins) {
         if (coin.collected) continue;
         const worldZ = seg.segmentZ + coin.z;
-        if (worldZ < this.playerZ - 2.0) continue;
+        if (worldZ < this.playerZ - 2.0 || worldZ > this.playerZ + 80.0) continue;
         coin.update(time);
 
         const distZ = Math.abs(worldZ - this.playerZ);

@@ -141,7 +141,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 md:p-6 z-50 animate-fade-in select-none">
+    <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center p-4 md:p-6 z-50 animate-fade-in select-none">
       <div className="bg-slate-900 border-2 border-amber-500/40 rounded-3xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-5 border-b border-slate-800 flex items-center justify-between">

@@ -9,7 +9,7 @@ let maxAnisotropy = 4;
 const trackedTextures: THREE.CanvasTexture[] = [];
 
 export function setTextureMaxAnisotropy(aniso: number) {
-  maxAnisotropy = Math.max(1, Math.min(aniso, 16));
+  maxAnisotropy = Math.max(1, Math.min(aniso, 4));
   for (let i = 0; i < trackedTextures.length; i++) {
     trackedTextures[i].anisotropy = maxAnisotropy;
     trackedTextures[i].needsUpdate = true;
