@@ -2067,6 +2067,82 @@ const sharedCrocBodyGeo = new THREE.BoxGeometry(0.85, 0.42, 3.4);
 const sharedCrocSnoutGeo = new THREE.BoxGeometry(0.56, 0.26, 1.35);
 const sharedJunctionGoldMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
 
+let cachedForkMats: {
+  twoWayAsphaltMat: THREE.MeshStandardMaterial;
+  threeWayAsphaltMat: THREE.MeshStandardMaterial;
+  badge01Red: THREE.MeshBasicMaterial;
+  badge02Green: THREE.MeshBasicMaterial;
+  badge02Orange: THREE.MeshBasicMaterial;
+  badge03Green: THREE.MeshBasicMaterial;
+} | null = null;
+
+function getCachedForkMaterials() {
+  if (cachedForkMats) return cachedForkMats;
+
+  const makeAsphalt = (width: number, lanes: number) => {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = 512;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#1e2228';
+    g.fillRect(0, 0, width, 512);
+    g.fillStyle = '#f8fafc';
+    g.fillRect(6, 0, 10, 512);
+    g.fillRect(width - 16, 0, 10, 512);
+    g.fillStyle = '#1e2228';
+    g.fillRect(10, 0, 3, 512);
+    g.fillRect(width - 13, 0, 3, 512);
+    g.fillStyle = '#ffffff';
+    for (let yy = 16; yy < 512; yy += 64) {
+      if (lanes === 2) {
+        g.fillRect(width / 2 - 5, yy, 10, 36);
+      } else {
+        g.fillRect(Math.floor(width / 3) - 4, yy, 9, 36);
+        g.fillRect(Math.floor((width * 2) / 3) - 4, yy, 9, 36);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1, 2);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.78, metalness: 0.08 });
+  };
+
+  const makeBadge = (num: string, bg: string) => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d')!;
+    g.beginPath();
+    g.arc(64, 64, 58, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+    g.beginPath();
+    g.arc(64, 64, 50, 0, Math.PI * 2);
+    g.fillStyle = bg;
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.font = '900 52px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(num, 64, 68);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide });
+  };
+
+  cachedForkMats = {
+    twoWayAsphaltMat: makeAsphalt(256, 2),
+    threeWayAsphaltMat: makeAsphalt(384, 3),
+    badge01Red: makeBadge('01', '#e11d2a'),
+    badge02Green: makeBadge('02', '#16a34a'),
+    badge02Orange: makeBadge('02', '#f97316'),
+    badge03Green: makeBadge('03', '#16a34a'),
+  };
+  return cachedForkMats;
+}
+
 export function buildTrackSegment(
   segmentIndex: number,
   length: number = 24.0,
@@ -2814,10 +2890,12 @@ export function buildTrackSegment(
     }
 
     // =========================================================================
-    // ROUTE 8: TWO-WAY ROUTE (Forked Left vs Right Channels with Raised Median)
+    // ROUTE 8: TWO-WAY ROUTE (Picture 1: 01 Red LEFT  |  02 Green RIGHT)
     // =========================================================================
   } else if (routeId === 'TWO_WAY') {
-    const road = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.42, length), sharedOceanRoadMat);
+    const { twoWayAsphaltMat, badge01Red: redBadgeMat, badge02Green: greenBadgeMat } = getCachedForkMaterials();
+
+    const road = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.42, length), twoWayAsphaltMat);
     road.position.y = -0.21;
     road.receiveShadow = true;
     group.add(road);
@@ -2826,7 +2904,7 @@ export function buildTrackSegment(
     floor.position.set(0, -0.46, 0);
     group.add(floor);
 
-    // Outer stone walls & curbs
+    // Outer curbs, side rails, painted road badges & branching curved arrow wings
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.36, length), sharedCurbMat);
       curb.position.set(side * 4.55, 0.1, 0);
@@ -2837,30 +2915,37 @@ export function buildTrackSegment(
       rail.position.set(side * 5.0, 0.6, 0);
       group.add(rail);
 
-      // Glowing lane guide chevrons on Left (+2.5) and Right (-2.5) channels
-      for (const cz of [-length * 0.3, length * 0.25]) {
-        const arrow = new THREE.Mesh(sharedChevronGeo, sharedEmeraldGlowMat);
-        arrow.position.set(side * 2.5, 0.08, cz);
-        group.add(arrow);
+      // Painted circular 01 Red (Left, -X) / 02 Green (Right, +X) emblem on the asphalt
+      const roadDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), side < 0 ? redBadgeMat : greenBadgeMat);
+      roadDecal.rotation.x = -Math.PI / 2;
+      roadDecal.position.set(side * 2.5, 0.04, length * 0.25);
+      group.add(roadDecal);
+
+      // Curved visual branch wing curving outward from each lane matching Picture 1
+      if (variantIndex === 0) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 6.2), twoWayAsphaltMat);
+        wing.position.set(side * 6.4, -0.1, -length * 0.2);
+        wing.rotation.y = side * -0.58;
+        group.add(wing);
       }
 
       addLanternOrTorch(side * 4.75, 0.4, 0, side, segmentIndex + side, true);
     }
 
-    // Raised Center Median Divider Wall splitting the road clearly into Two Ways (Left / Right)
-    const medianLen = variantIndex === 0 ? length * 0.52 : length * 0.88;
-    const medianZ = variantIndex === 0 ? length * 0.22 : 0;
-    const median = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, medianLen), sharedWallCapMat);
-    median.position.set(0, 0.32, medianZ);
+    // Crisp raised white-striped Center Median Divider splitting Left (01) vs Right (02)
+    const medianLen = variantIndex === 0 ? length * 0.56 : length * 0.88;
+    const medianZ = variantIndex === 0 ? length * 0.2 : 0;
+    const median = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, medianLen), sharedWallCapMat);
+    median.position.set(0, 0.3, medianZ);
     median.castShadow = true;
     median.receiveShadow = true;
     group.add(median);
 
-    const medianStripe = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.14, medianLen - 0.1), sharedHazardMat);
-    medianStripe.position.set(0, 0.68, medianZ);
+    const medianStripe = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.12, medianLen - 0.1), sharedHazardMat);
+    medianStripe.position.set(0, 0.62, medianZ);
     group.add(medianStripe);
 
-    // Overhead Fork Split Gantry Signage at Entry
+    // Overhead Fork Split Gantry with crisp 01 Red (Left) / 02 Green (Right) Badges
     if (variantIndex === 0) {
       for (const side of [-1, 1]) {
         const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), sharedTunnelConcreteMat);
@@ -2872,46 +2957,66 @@ export function buildTrackSegment(
       group.add(gantryBeam);
 
       for (const dir of [-1, 1]) {
-        const signGlow = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.32, 0.62), sharedEmeraldGlowMat);
-        signGlow.position.set(dir * 2.5, 4.95, -length * 0.22);
-        group.add(signGlow);
+        const badge = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), dir < 0 ? redBadgeMat : greenBadgeMat);
+        badge.position.set(dir * 2.5, 5.25, -length * 0.22 + 0.35);
+        group.add(badge);
       }
     }
 
     // =========================================================================
-    // ROUTE 9: THREE-WAY ROUTE (Grand Triple-Corridor Colonnade Channels)
+    // ROUTE 9: THREE-WAY ROUTE (Picture 2: 01 Red LEFT | 02 Orange STRAIGHT | 03 Green RIGHT)
     // =========================================================================
   } else if (routeId === 'THREE_WAY') {
-    const road = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.42, length), sharedRoadMat);
+    const {
+      threeWayAsphaltMat,
+      badge01Red: b1Mat,
+      badge02Orange: b2Mat,
+      badge03Green: b3Mat,
+    } = getCachedForkMaterials();
+
+    const road = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.42, length), threeWayAsphaltMat);
     road.position.y = -0.21;
     road.receiveShadow = true;
     group.add(road);
 
-    const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(38.0, 0.32, length), sharedCurbMat);
+    const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(38.0, 0.32, length), sharedGrassTerrainMat);
     plazaFloor.position.set(0, -0.46, 0);
     group.add(plazaFloor);
 
-    // Low channel separator curbs between Left / Center / Right tracks (±1.25m)
-    for (const divX of [-1.25, 1.25]) {
+    // Low channel separator curbs between Left (01) / Straight (02) / Right (03)
+    for (const divX of [-1.45, 1.45]) {
       const divider = new THREE.Mesh(sharedDividerPostGeo, sharedHazardMat);
-      divider.scale.set(0.55, 0.34, 0.96);
-      divider.position.set(divX, 0.14, 0);
+      divider.scale.set(0.45, 0.3, 0.96);
+      divider.position.set(divX, 0.12, 0);
       divider.receiveShadow = true;
       group.add(divider);
     }
 
-    // Directional glowing beacons for all 3 lanes
-    for (const laneX of [-2.5, 0, 2.5]) {
-      const arrow = new THREE.Mesh(sharedChevronGeo, laneX === 0 ? sharedCyanGlowMat : sharedEmeraldGlowMat);
-      arrow.position.set(laneX, 0.08, -length * 0.28);
-      group.add(arrow);
+    // Painted circular 01 / 02 / 03 road emblems across all 3 channels
+    const laneSpecs: Array<[number, THREE.MeshBasicMaterial]> = [
+      [-2.8, b1Mat],
+      [0, b2Mat],
+      [2.8, b3Mat],
+    ];
+    for (const [laneX, bMat] of laneSpecs) {
+      const roadDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), bMat);
+      roadDecal.rotation.x = -Math.PI / 2;
+      roadDecal.position.set(laneX, 0.04, length * 0.25);
+      group.add(roadDecal);
     }
 
-    // Outer Grand Temple Colonnade Pillars & Triple-Arch Gantry
+    // Outer curbs, side branching arrow wings, and colonnade pillars
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, length), sharedWallCapMat);
       curb.position.set(side * 4.65, 0.12, 0);
       group.add(curb);
+
+      if (variantIndex === 0) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 6.4), threeWayAsphaltMat);
+        wing.position.set(side * 6.5, -0.1, -length * 0.25);
+        wing.rotation.y = side * -0.62;
+        group.add(wing);
+      }
 
       for (const pz of [-length * 0.35, 0, length * 0.35]) {
         const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 5.2, 0.7), sharedPillarMat);
@@ -2923,15 +3028,16 @@ export function buildTrackSegment(
       addLanternOrTorch(side * 4.55, 0.2, length * 0.18, side, segmentIndex * 2.1 + side, true);
     }
 
+    // Overhead Triple-Branch Gantry showing exact 01 Red / 02 Orange / 03 Green Badges
     if (variantIndex === 0) {
       const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.75, 0.8), sharedWallCapMat);
       headerBeam.position.set(0, 5.0, -length * 0.35);
       group.add(headerBeam);
 
-      for (const laneX of [-2.5, 0, 2.5]) {
-        const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 0.9), sharedCyanGlowMat);
-        beacon.position.set(laneX, 5.0, -length * 0.35);
-        group.add(beacon);
+      for (const [laneX, bMat] of laneSpecs) {
+        const badge = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), bMat);
+        badge.position.set(laneX, 5.25, -length * 0.35 + 0.48);
+        group.add(badge);
       }
     }
 

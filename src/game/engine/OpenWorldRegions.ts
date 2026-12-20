@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import { buildCoin, CoinInstance } from './ProceduralAssets';
+import { buildOpenWorldForkJunctions } from './ForkJunctions';
 import type {
   SolidCollider,
   SurfaceType,
@@ -283,11 +284,15 @@ export function applyExpandedRegionColor(
 
 export function getExpandedLocationName(x: number, z: number, surfaceType: SurfaceType): string | null {
   if (Math.abs(x) < 7.5 && z < -40 && z > -73) return 'Granite Mountain Tunnel';
+  if (Math.abs(x) <= 22 && z <= -75 && z >= -100) return 'Frostpeak 2-Way Fork';
+  if (x < -22 && x >= -104 && Math.abs(z + 96) < 8) return 'Alpine-Canyon Skybridge';
   if (z < -72 && x > -56 && x < 62) {
     if (surfaceType === 'BRIDGE' && x > 22) return 'Highland Railway Viaduct';
     return 'Frostpeak Alpine Village';
   }
   if (x > 22 && x < 138 && Math.abs(z + 96) < 10) return 'Highland Railway Viaduct';
+  if (x >= 74 && x <= 104 && Math.abs(z) < 22) return 'Redwood 3-Way Fork';
+  if (x >= 56 && x <= 96 && z >= 20 && z <= 46 && surfaceType === 'BRIDGE') return 'Redwood Coast Bridge';
   if (x >= 106 && Math.abs(z) < 58) return 'Ironwood Railway Station';
   if (x >= 68 && x < 106 && Math.abs(z) < 58) return 'Whispering Redwood Forest';
   if (x >= 52 && x <= 72 && Math.abs(z) < 6 && surfaceType === 'BRIDGE') return 'Timber Forest Bridge';
@@ -618,7 +623,8 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
     'ROAD'
   );
   addWalkableRoad('timber_forest_bridge', 52, 0, 74, 0, 5.4, 2.55, woodBridgeMat, 'BRIDGE', true);
-  addWalkableRoad('redwood_main_road', 73, 0, 122, 0, 5.2, null, roadMat, 'ROAD');
+  // 3-Way Asphalt Fork (73..112, 0) replaces the plain road stretch and branches North / Straight / South
+  addWalkableRoad('redwood_station_entry', 112, 0, 122, 0, 5.2, null, roadMat, 'ROAD');
   addPortalArch(74, 0, Math.PI / 2, 0x22c55e);
 
   // North: Temple Summit -> Granite Mountain Tunnel -> Frostpeak Alpine Snow Village
@@ -815,6 +821,7 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
     const tx = 72 + rand() * 38;
     const tz = (rand() - 0.5) * 76;
     if (Math.abs(tz) < 6.2) continue; // Keep road clear
+    if (tx > 74 && tx < 108 && Math.abs(tz) < 28) continue; // Keep 3-Way Asphalt Fork clear
     const ty = getTerrainHeight(tx, tz);
     if (ty > 0.7) {
       redwoodCoords.push({ x: tx, z: tz, scale: 0.85 + rand() * 0.7 });
@@ -953,6 +960,7 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
     const sx = (rand() - 0.5) * 78;
     const sz = -78 - rand() * 54;
     if (Math.abs(sx) < 10 && sz > -114) continue;
+    if (Math.abs(sx) < 25 && sz <= -76 && sz >= -104) continue; // Keep 2-Way Asphalt Fork clear
     const sy = getTerrainHeight(sx, sz);
     if (sy > 1.2) {
       snowTreeCoords.push({ x: sx, z: sz, scale: 0.75 + rand() * 0.65 });
@@ -1069,9 +1077,20 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
   });
 
   // =========================================================================
-  // 8. HEALING SHRINES & COLLECTIBLE COINS ACROSS ALL NEW REGIONS
+  // 8. 2-WAY & 3-WAY ASPHALT FORK JUNCTIONS (Matching Reference Route Diagrams)
   // =========================================================================
-  addShrine('shrine_redwood', 'Redwood Heart Shrine', 86, -8, 0x22c55e, 15);
+  const forkJunctions = buildOpenWorldForkJunctions({
+    group: regionGroup,
+    decks,
+    coins,
+    stoneBridgeMat,
+    getTerrainHeight,
+  });
+
+  // =========================================================================
+  // 9. HEALING SHRINES & COLLECTIBLE COINS ACROSS ALL NEW REGIONS
+  // =========================================================================
+  addShrine('shrine_redwood', 'Redwood Heart Shrine', 80, -14, 0x22c55e, 15);
   addShrine('shrine_railway', 'Ironwood Depot Shrine', 114, 10, 0x3b82f6, 20);
   addShrine('shrine_alpine', 'Frostpeak Crystal Shrine', 0, -102, 0x38bdf8, 25);
   addShrine('shrine_canyon', 'Mirage Oasis Shrine', -106, -4, 0xf97316, 20);
@@ -1079,11 +1098,11 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
 
   addCoinLine([
     // Timber Forest Bridge -> Redwood Forest
-    [56, 0, 2.55], [62, 0, 2.55], [68, 0, 2.55], [80, 0, null], [94, 0, null],
+    [56, 0, 2.55], [62, 0, 2.55], [68, 0, 2.55], [80, 0, null],
     // Ironwood Railway Platform
     [114.5, -6, 2.88], [114.5, 0, 2.88], [114.5, 6, 2.88],
     // Granite Tunnel -> Frostpeak Alpine Village
-    [0, -48, 2.55], [0, -58, 2.55], [0, -68, 2.55], [0, -88, null], [0, -98, null],
+    [0, -48, 2.55], [0, -58, 2.55], [0, -68, 2.55], [0, -80, null],
     // Highland Railway Viaduct
     [40, -96, 4.4], [65, -96, 4.4], [90, -96, 4.4], [115, -96, 4.4],
     // West Canyon Bridge -> Redrock Canyon
@@ -1092,7 +1111,7 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
     [-11.8, 60, 2.35], [-11.8, 72, 2.35], [-11.8, 82, 2.35], [4, 96, null], [14, 96, null],
   ]);
 
-  // Animate moving Express Train + gentle bobbing sailboats
+  // Animate moving Express Train, bobbing sailboats & floating fork badge markers
   const animate = (time: number, dt: number, _isNight: boolean) => {
     void _isNight;
     // Express train smoothly loops North <-> South along outer track x = 132
@@ -1107,6 +1126,8 @@ export function buildExpandedRegions(ctx: ExpandedRegionsContext): ExpandedRegio
       b.group.position.y = b.baseY + Math.sin(time * 1.6 + b.phase) * 0.1;
       b.group.rotation.z = Math.sin(time * 1.2 + b.phase) * 0.04;
     }
+
+    forkJunctions.animate(time);
   };
 
   return { animate };

@@ -71,6 +71,7 @@ Use this graph file whenever an update or bugfix is requested. Find the matching
 │           ├── BattleWorldManager.ts        # Battle World enemies AI, HP/Stamina, Sword/Block/Death, Waves
 │           ├── OpenWorldBuilder.ts          # Sunstone Island terrain (360×360), ocean, bridges, village, colliders
 │           ├── OpenWorldRegions.ts          # 4 interconnected outer maps: Redwood/Railway, Tunnel/Alpine, Canyon/Oasis, South Harbor
+│           ├── ForkJunctions.ts             # Physical 2-Way (01/02) & 3-Way (01/02/03) asphalt fork highways attached to Battle World
 │           ├── ProceduralAssets.ts          # 3D Hero (belt/pouch/canteen), Sword/Slash VFX, Beast, 16-Route segments, Dug Jet & Trains
 │           ├── SkyAndWaterSystem.ts         # Day/Sunset/Night sky dome, sun/moon, clouds, wind & rain
 │           └── RealisticTextures.ts         # Procedural canvas textures (sand, grass, stone, yellow brick, sunlit dirt, bark, water)
@@ -134,7 +135,9 @@ graph TD
   OpenWorld --> Regions["src/game/engine/OpenWorldRegions.ts"]
   OpenWorld --> Textures
   OpenWorld --> Assets
+  Regions --> Forks["src/game/engine/ForkJunctions.ts"]
   Regions --> Assets
+  Forks --> Assets
 
   Assets --> Types
   Assets --> Textures
@@ -172,7 +175,7 @@ flowchart LR
 |---|---|---|
 | **Battle World Combat, Enemies, HP, Death, Game Over** | `src/game/engine/BattleWorldManager.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/components/ExploreHUD.tsx`<br>`src/components/GameOverModal.tsx`<br>`src/App.tsx`<br>`src/types/game.ts` | `BattleWorldManager`, `ISLAND_ENEMY_SPAWNS`, `hp`, `maxHp`, `playerDead`, `playerDied`, `isBattleDying`, `triggerBattleGameOver`, `performPlayerAttack`, `setBlocking`, `BattleWorldStats`, `BATTLE_DEFEAT` |
 | **3D Player Model, Sword, Slash VFX, Death & Run Animations** | `src/game/engine/ProceduralAssets.ts`<br>`src/game/engine/GameEngine.ts` | `buildCharacterModel`, `CharacterModelInstance`, `animateRun`, `animateLocomotion`, `animateCombatLayer`, `setCombatGearVisible`, `triggerAttackAnim`, `setDead`, `animateDeath`, `buildBeastModel` |
-| **Sunstone Island & Expanded 5-Region Battle World (Bridges, Tunnel, Railway, Alpine, Canyon, Harbor)** | `src/game/engine/OpenWorldBuilder.ts`<br>`src/game/engine/OpenWorldRegions.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/game/engine/RealisticTextures.ts` | `buildOpenWorld`, `buildExpandedRegions`, `applyExpandedRegionHeights`, `applyExpandedRegionColor`, `getExpandedLocationName`, `EXPANDED_ENEMY_SPAWNS`, `sampleSurface`, `resolveCollision`, `WalkableDeck`, `SolidCollider`, `WorldInteractable`, `SurfaceType` |
+| **Sunstone Island, 5-Region Battle World & 2-Way / 3-Way Fork Highways** | `src/game/engine/OpenWorldBuilder.ts`<br>`src/game/engine/OpenWorldRegions.ts`<br>`src/game/engine/ForkJunctions.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/game/engine/RealisticTextures.ts` | `buildOpenWorld`, `buildExpandedRegions`, `buildOpenWorldForkJunctions`, `getForkAsphaltTexture`, `getRouteBadgeTexture`, `applyExpandedRegionHeights`, `applyExpandedRegionColor`, `getExpandedLocationName`, `EXPANDED_ENEMY_SPAWNS`, `sampleSurface`, `resolveCollision`, `WalkableDeck`, `SolidCollider`, `WorldInteractable`, `SurfaceType` |
 | **Endless Runner (`RUN NOW`), 16 Routes, 3-Way Junctions, Route Selector, Dug Jet, Trains** | `src/game/engine/GameEngine.ts`<br>`src/game/engine/ProceduralAssets.ts`<br>`src/components/RouteSelectModal.tsx`<br>`src/components/HUD.tsx`<br>`src/types/game.ts` | `RUNNER_ROUTE_ORDER`, `RUNNER_ROUTE_META`, `RIVER_LOG`, `YELLOW_BRICK`, `SUNLIT_TRAIL`, `DESERT_CANYON`, `ICE_GLACIER`, `VOLCANO_LAVA`, `JunctionOffer`, `JunctionDirection`, `chooseJunctionDirection`, `buildJunctionOptions`, `setRoutePreference`, `switchRouteMidRun`, `lockedRoutePool`, `RouteSelectModal`, `JET_PAD`, `MOVING_TRAIN`, `acquireObstacle`, `acquireCoin` |
 | **Sky, Day/Night Cycle, Clouds, Sunlight, Weather, Rain, Wind** | `src/game/engine/SkyAndWaterSystem.ts`<br>`src/game/engine/GameEngine.ts`<br>`src/components/MainMenu.tsx`<br>`src/components/ExploreHUD.tsx` | `SkyAndWaterSystem`, `TimeOfDayPreset`, `WeatherType`, `cycleTimeOfDayPreset`, `cycleWeatherPreset`, `rainIntensity`, `windStrength`, `isNight` |
 | **Textures & Realistic Materials** | `src/game/engine/RealisticTextures.ts` | `getRoadTextures`, `getGrassTerrainTextures`, `getSandTextures`, `getWaterBumpTexture`, `getBarkTextures`, `getWallTextures`, `getRockTextures`, `getWoodPlankTextures`, `getYellowBrickTexture`, `getSunlitDirtTexture`, `getCloudTexture` |
