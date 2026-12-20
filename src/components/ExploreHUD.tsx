@@ -377,9 +377,11 @@ export const ExploreHUD: React.FC<ExploreHUDProps> = ({
               <button
                 onClick={onJump}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="px-3.5 h-11 md:hidden bg-emerald-500 active:bg-emerald-400 border border-emerald-300 rounded-xl text-slate-950 font-black text-xs uppercase shadow-lg"
+                className="px-3.5 h-11 bg-emerald-500 hover:bg-emerald-400 active:scale-95 border border-emerald-300 rounded-xl text-slate-950 font-black text-xs uppercase flex items-center gap-1.5 shadow-lg cursor-pointer transition"
+                title="Jump (Space)"
               >
-                Jump
+                <ArrowUp size={15} />
+                <span>Jump</span>
               </button>
             </div>
           </div>

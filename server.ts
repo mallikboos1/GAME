@@ -640,32 +640,55 @@ Choose the most appropriate remediationAction from:
     }
   });
 
-  const distPath = path.join(__dirname, 'dist');
-  const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+  const candidateDistPaths = [path.join(__dirname, 'dist'), path.join(process.cwd(), 'dist')];
+  const distPath = candidateDistPaths.find((p) => fs.existsSync(path.join(p, 'index.html'))) || '';
+  const isDevScript = process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
+  const shouldServeDist = Boolean(distPath) && !isDevScript;
 
-  if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+  if (shouldServeDist) {
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
     });
-    app.use(vite.middlewares);
-  } else {
-    if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
-      });
-    } else {
-      app.get('*', (_req, res) => {
-        res.status(200).send('Jungle Escape 3D server is running. Build output not found in dist/.');
-      });
-    }
-  }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
-  });
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on http://0.0.0.0:${PORT} (serving dist from ${distPath})`);
+    });
+  } else {
+    // Wait gracefully for Vite middleware on any non-health request if startup is still in progress
+    let viteMiddleware: express.RequestHandler | null = null;
+    const viteInitPromise = import('vite').then(async ({ createServer: createViteServer }) => {
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      viteMiddleware = vite.middlewares;
+      return vite;
+    });
+
+    app.use((req, res, next) => {
+      if (viteMiddleware) {
+        viteMiddleware(req, res, next);
+        return;
+      }
+      viteInitPromise
+        .then(() => {
+          if (viteMiddleware) {
+            viteMiddleware(req, res, next);
+          } else {
+            next();
+          }
+        })
+        .catch(next);
+    });
+
+    // Bind immediately so Cloud Run / preview startup probes respond 200 OK on /healthz right away
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on http://0.0.0.0:${PORT} (Vite middleware mode)`);
+    });
+
+    await viteInitPromise;
+  }
 }
 
 startServer().catch((err) => {
